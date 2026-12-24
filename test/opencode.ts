@@ -1,10 +1,11 @@
-import { spawn } from "node:child_process"
+import { execFile, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import type { TestContext } from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
+import { promisify } from "node:util"
 import { fileURLToPath } from "node:url"
 
 const checkout = fileURLToPath(new URL("../", import.meta.url))
@@ -12,7 +13,8 @@ const model = { providerID: "simulator", id: "loop" }
 
 type TestOptions = {
   providerURL: string
-  plugin?: { autoResume?: boolean; compactBeforeResume?: boolean; message?: string }
+  plugin?: Record<string, unknown>
+  packageTarget?: string
 }
 
 export type Message = {
@@ -38,7 +40,7 @@ export async function waitFor<T>(description: string, signal: AbortSignal, check
   throw new Error(`Timed out waiting for ${description}`)
 }
 
-export async function launchOpenCode(t: TestContext, { providerURL, plugin }: TestOptions) {
+export async function launchOpenCode(t: TestContext, { providerURL, plugin, packageTarget }: TestOptions) {
   const root = await mkdtemp(join(tmpdir(), "doom-loop-check-"))
   const project = join(root, "project")
   const log = join(root, "server.log")
@@ -63,7 +65,10 @@ export async function launchOpenCode(t: TestContext, { providerURL, plugin }: Te
   const password = randomBytes(24).toString("hex")
   env.OPENCODE_PASSWORD = password
   env.OPENCODE_SERVER_PASSWORD = password
-  const pluginPath = resolve(process.env.OPENCODE_TEST_PLUGIN || checkout)
+  const executable = process.env.OPENCODE_TEST_BIN || "opencode"
+  const pluginPath = packageTarget ?? resolve(process.env.OPENCODE_TEST_PLUGIN || checkout)
+  const remote = packageTarget !== undefined && !packageTarget.startsWith("/")
+  const plugins = plugin === undefined ? [] : [{ package: pluginPath, options: plugin }]
   await mkdir(project)
   await writeFile(join(project, "opencode.json"), JSON.stringify({
     model: `${model.providerID}/${model.id}`,
@@ -74,10 +79,16 @@ export async function launchOpenCode(t: TestContext, { providerURL, plugin }: Te
         models: { [model.id]: { name: "Deterministic loop", limit: { context: 32768, output: 4096 } } },
       },
     },
-    plugins: plugin === undefined ? [] : [{ package: pluginPath, options: plugin }],
+    plugins: remote ? [] : plugins,
   }))
 
-  const executable = process.env.OPENCODE_TEST_BIN || "opencode"
+  if (remote) {
+    await promisify(execFile)(executable, ["plugin", "add", pluginPath], {
+      cwd: project, env, signal: t.signal, timeout: 90_000,
+    })
+    await writeFile(join(root, "config", "opencode", "opencode.json"), JSON.stringify({ plugins }))
+  }
+
   const child = spawn(executable, ["serve", "--hostname", "127.0.0.1", "--port", "0", "--print-logs"], {
     cwd: project,
     env,
@@ -121,6 +132,7 @@ export async function launchOpenCode(t: TestContext, { providerURL, plugin }: Te
       signal: AbortSignal.any([t.signal, AbortSignal.timeout(5000)]),
     })
     if (!response.ok) throw new Error(`${path} returned ${response.status}: ${await response.text()}`)
+    if (response.status === 204) return undefined as T
     const result = await response.json() as { data: T }
     return result.data
   }
@@ -137,6 +149,7 @@ export async function launchOpenCode(t: TestContext, { providerURL, plugin }: Te
       return {
         prompt: (text: string) => request<Message>(`${path}/prompt`, { text }),
         messages: () => request<Message[]>(`${path}/message?order=asc&limit=100`),
+        wait: () => request<void>(`/api/experimental/session/${session.id}/wait`, {}),
         info: () => request<{ outcome?: string }>(path),
       }
     },

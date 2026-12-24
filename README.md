@@ -88,6 +88,18 @@ npm run test:integration
 
 The tests launch real OpenCode against a local [aimock](https://github.com/CopilotKit/aimock) server with an isolated config and temporary project. They check normal completion with the plugin disabled, cancellation of both reasoning and answer streams, one successful recovery carrying the original prompt and recovery note, and a second loop that stops without a third request. Three tests also replay captured Qwen text, covering the progress summary and both late-stream loops. Compaction tests verify that a successful checkpoint reaches the continuation request and a failed summary leaves the session stopped. The tests verify client-initiated disconnects in aimock’s request journal and check OpenCode’s session API. Failed tests print the path to the OpenCode log. The simulator uses scripted SSE chunks and requires no model or API key.
 
+### Compare another OpenCode 2 plugin
+
+```sh
+npm run test:competitors -- opencode-loop-recover@0.2.4
+npm run test:competitors -- opencode-loop-recover@0.2.4 --options '{"mode":"cut","bufferChars":65536}'
+npm run test:competitors -- /absolute/path/to/another-plugin
+```
+
+The comparison starts an isolated server for each plugin and replays the same captured and scripted reasoning fixtures plus an answer-text loop. It prints the expected outcome, each plugin's pass or fail, and any recovery it observes. A candidate mismatch exits nonzero after displaying the whole comparison. The Doom Loop baseline enables automatic continuation. The candidate uses its defaults unless you pass `--options`. The suite reports recovery separately from detection. This command stays outside `npm test` and the regular integration suite.
+
+Use a version or commit to make package selection reproducible. A package spec is installed into the isolated OpenCode test profile. Local paths load directly. Only run plugin code you trust. The simulator uses fixed text, chunk boundaries, and pacing. OpenCode still processes events asynchronously. Failed harness runs retain server logs under `tmp/competitor-runs/`.
+
 ### Run the simulator manually
 
 ```sh

@@ -28,7 +28,7 @@ type SimulatorOptions = {
   latencyMs?: number
 }
 
-function frame(delta: Record<string, string>, finishReason: "stop" | null = null) {
+export function frame(delta: Record<string, string>, finishReason: "stop" | null = null) {
   return {
     id: "chatcmpl-simulator",
     object: "chat.completion.chunk",
