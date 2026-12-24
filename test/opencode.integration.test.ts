@@ -3,6 +3,7 @@ import { test, type TestContext } from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
 import { isChatCompletionBody } from "@copilotkit/aimock"
 import { launchOpenCode, waitFor } from "./opencode.ts"
+import { fixtureText, getReasoningFixture, splitIntoDeltas, type ReasoningFixture } from "./reasoning-fixtures.ts"
 import { finished, recovered, sentence, startSimulator } from "./simulator.ts"
 
 const prompt = "Doom-loop integration test. Please respond."
@@ -13,6 +14,7 @@ type Scenario = {
   name: string
   plugin?: { autoResume?: boolean; message?: string }
   channel?: "content"
+  fixture?: ReasoningFixture
   requests: ("finished" | "disconnected")[]
   outcome: "succeeded" | "interrupted"
   answer?: string
@@ -51,14 +53,31 @@ const scenarios: Scenario[] = [
     requests: ["disconnected", "disconnected"],
     outcome: "interrupted",
   },
+  {
+    name: "Qwen fixture: interrupts repeated deliberation late in a reasoning stream",
+    fixture: getReasoningFixture("late-deliberation"),
+    plugin: {},
+    requests: ["disconnected"],
+    outcome: "interrupted",
+  },
+  {
+    name: "Qwen fixture: lets the progress summary finish with the plugin active",
+    fixture: getReasoningFixture("progress-summary"),
+    plugin: {},
+    requests: ["finished"],
+    outcome: "succeeded",
+    answer: finished,
+  },
 ]
 
 async function verify(t: TestContext, scenario: Scenario) {
-  const { channel, plugin, requests, outcome, answer } = scenario
+  const { channel, fixture, plugin, requests, outcome, answer } = scenario
   const simulator = await startSimulator({
     channel,
     recover: answer === recovered,
-    holdAfterLoop: plugin !== undefined,
+    holdAfterLoop: requests[0] === "disconnected",
+    deltas: fixture ? splitIntoDeltas(fixtureText(fixture), fixture.leadInCharacters ? 128 : 24) : undefined,
+    latencyMs: fixture?.leadInCharacters ? 12 : undefined,
   })
   t.after(() => simulator.close())
 
@@ -110,12 +129,13 @@ async function verify(t: TestContext, scenario: Scenario) {
       "The retry carries the note shown in the transcript")
   }
 
-  const repeatedPart = channel === "content" ? "text" : "reasoning"
+  const streamedPart = channel === "content" ? "text" : "reasoning"
+  const sample = fixture?.sample ?? sentence
   for (const [index, assistant] of assistants.entries()) {
     const parts = assistant.content ?? []
-    if (requests[index] === "disconnected" || !plugin) {
-      assert.ok(parts.some(({ type, text }) => type === repeatedPart && text?.includes(sentence)),
-        `OpenCode received the repeated ${repeatedPart}`)
+    if (requests[index] === "disconnected" || !plugin || fixture) {
+      assert.ok(parts.some(({ type, text }) => type === streamedPart && text?.includes(sample)),
+        `OpenCode received the expected ${streamedPart} sample`)
     }
     if (requests[index] === "disconnected") {
       assert.equal(assistant.error?.type, "aborted")

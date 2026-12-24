@@ -1,6 +1,7 @@
 import { LLMock, type FixtureOpts } from "@copilotkit/aimock"
 import { once } from "node:events"
 import { parseArgs } from "node:util"
+import { fixtureText, getReasoningFixture, reasoningFixtures, splitIntoDeltas } from "./reasoning-fixtures.ts"
 
 export const finished = "SIMULATOR_FINISHED"
 export const recovered = "SIMULATOR_RECOVERED"
@@ -15,6 +16,8 @@ type SimulatorOptions = {
   recover?: boolean
   holdAfterLoop?: boolean
   port?: number
+  deltas?: readonly string[]
+  latencyMs?: number
 }
 
 function frame(delta: Record<string, string>, finishReason: "stop" | null = null) {
@@ -32,24 +35,27 @@ export async function startSimulator({
   recover = false,
   holdAfterLoop = false,
   port = 0,
+  deltas,
+  latencyMs = 35,
 }: SimulatorOptions = {}) {
   const mock = new LLMock({ host: "127.0.0.1", port, strict: true })
   const match = { model: "loop", endpoint: "chat" as const }
+  const stream = deltas ?? Array.from({ length: repetitions }, () => fragments).flat()
   const loop = {
     raw: {
       wire: "openai-chat" as const,
       events: [
         frame({ role: "assistant", content: "" }),
-        ...Array.from({ length: repetitions }, () => fragments.map((fragment) => frame({ [channel]: fragment }))).flat(),
+        ...stream.map((delta) => frame({ [channel]: delta })),
         frame({ content: finished }),
         frame({}, "stop"),
       ],
     },
   }
-  const timing: FixtureOpts = { latency: 35 }
+  const timing: FixtureOpts = { latency: latencyMs }
   if (holdAfterLoop) {
-    // Leave the stream open after five repetitions so cancellation cannot race normal completion.
-    timing.hold = { afterFrames: 1 + 5 * fragments.length }
+    // Leave the stream open before the finish marker so normal completion cannot race cancellation.
+    timing.hold = { afterFrames: 1 + (deltas?.length ?? 5 * fragments.length) }
   }
 
   if (recover) {
@@ -69,22 +75,45 @@ export async function startSimulator({
   }
 }
 
-if (import.meta.main) {
-  const { values } = parseArgs({
-    options: {
-      channel: { type: "string", default: "reasoning_content" },
-      port: { type: "string", default: "8765" },
-      recover: { type: "boolean" },
-    },
-  })
+async function serveFromCommandLine(values: {
+  channel: string
+  port: string
+  recover?: boolean
+  fixture?: string
+}) {
   const { channel } = values
   if (channel !== "reasoning_content" && channel !== "reasoning" && channel !== "content") {
     throw new Error("--channel must be reasoning_content, reasoning, or content")
   }
   const port = Number(values.port)
   if (!/^\d+$/.test(values.port) || port > 65535) throw new Error("--port must be between 0 and 65535")
-  const simulator = await startSimulator({ channel, port, recover: values.recover })
+  const fixture = values.fixture ? getReasoningFixture(values.fixture) : undefined
+  const deltas = fixture ? splitIntoDeltas(fixtureText(fixture), fixture.leadInCharacters ? 128 : 24) : undefined
+  const simulator = await startSimulator({
+    channel, port, recover: values.recover, deltas,
+    latencyMs: fixture?.leadInCharacters ? 12 : undefined,
+  })
   console.log(`Simulator listening at ${simulator.baseURL} (model: loop)`)
+  if (fixture) console.log(`Fixture: ${fixture.id} · expected ${fixture.expected}${fixture.knownGap ? " · known gap" : ""}`)
   await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")])
   await simulator.close()
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({
+    options: {
+      channel: { type: "string", default: "reasoning_content" },
+      port: { type: "string", default: "8765" },
+      recover: { type: "boolean" },
+      fixture: { type: "string" },
+      "list-fixtures": { type: "boolean" },
+    },
+  })
+  if (values["list-fixtures"]) {
+    console.table(reasoningFixtures.map(({ id, expected, knownGap }) => ({
+      fixture: id, expected, coverage: knownGap ? "known gap" : "covered",
+    })))
+  } else {
+    await serveFromCommandLine(values)
+  }
 }

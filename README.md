@@ -29,20 +29,47 @@ npm ci
 npm test
 ```
 
+### Replay captured Qwen reasoning
+
+```sh
+npm run test:fixtures
+```
+
+Each fixture is plain text from reasoning displayed by OpenCode for local Qwen. The files preserve the wording visible in the screenshots. The replay supplies its own chunk boundaries because the screenshots didn't capture the original provider chunks or token IDs.
+
+| Fixture | What it's testing | Current result |
+| --- | --- | --- |
+| [Repeated deliberation](test/fixtures/reasoning/repeated-deliberation.txt) | The model repeats the same sentence, sometimes followed by an extra clause. | Interrupts |
+| [Late deliberation](test/fixtures/reasoning/catalog.json) | The same real excerpt follows a 33,961-character synthetic lead-in. | Interrupts |
+| [Progress summary](test/fixtures/reasoning/progress-summary.txt) | The model starts listing concrete findings and a blocker. | Completes |
+| [Alternating deliberation](test/fixtures/reasoning/alternating-deliberation.txt) | Two versions of the same stalled plan alternate. | Known gap |
+| [Rephrased tool plan](test/fixtures/reasoning/rephrased-tool-plan.txt) | The model repeatedly announces a tool call and changes the surrounding wording. | Known gap |
+
+The output shows the expected result and where each of three chunk sizes interrupted or completed. Known gaps are labeled in the regular suite. Run with `STRICT_REASONING_FIXTURES=1 npm run test:fixtures` to count them as failures against the desired behavior. To replay one fixture:
+
+```sh
+node --test --test-name-pattern=late-deliberation test/reasoning-fixtures.test.ts
+```
+
+To add a capture, save the reasoning text under `test/fixtures/reasoning/` and add its expected result and a short sample to the [catalog](test/fixtures/reasoning/catalog.json). Mark an expected interruption with `knownGap` when the detector currently misses it.
+
+### Run OpenCode integration tests
+
 The integration tests also require OpenCode 2 on your PATH. Set `OPENCODE_TEST_BIN` to use a specific executable or `OPENCODE_TEST_PLUGIN` to test an unpacked release.
 
 ```sh
 npm run test:integration
 ```
 
-The tests launch real OpenCode against a local [aimock](https://github.com/CopilotKit/aimock) server with an isolated config and temporary project. They check normal completion with the plugin disabled, cancellation of both reasoning and answer streams, one successful recovery carrying the original prompt and recovery note, and a second loop that stops without a third request. The tests verify client-initiated disconnects in aimock’s request journal and check OpenCode’s session API. Failed tests print the path to the OpenCode log. The simulator uses scripted SSE chunks and requires no model or API key.
+The tests launch real OpenCode against a local [aimock](https://github.com/CopilotKit/aimock) server with an isolated config and temporary project. They check normal completion with the plugin disabled, cancellation of both reasoning and answer streams, one successful recovery carrying the original prompt and recovery note, and a second loop that stops without a third request. Two tests also replay the captured Qwen progress summary and the late-deliberation fixture. The tests verify client-initiated disconnects in aimock’s request journal and check OpenCode’s session API. Failed tests print the path to the OpenCode log. The simulator uses scripted SSE chunks and requires no model or API key.
 
 ### Run the simulator manually
 
 ```sh
-npm run simulate -- --port 8765
+npm run simulate -- --list-fixtures
+npm run simulate -- --fixture repeated-deliberation --port 8765
 ```
 
-Point an OpenAI-compatible provider at `http://127.0.0.1:8765/v1` with model `loop`. Use `--channel content` to stream the loop as answer text, or `--channel reasoning` to use Ollama's reasoning field. Add `--recover` to return a normal answer on the second and subsequent requests.
+Point an OpenAI-compatible provider at `http://127.0.0.1:8765/v1` with model `loop`. Omit `--fixture` for the built-in scripted loop. Use `--channel content` to stream the loop as answer text, or `--channel reasoning` to use Ollama's reasoning field. Add `--recover` to return a normal answer on the second and subsequent requests.
 
 This plugin adapts the example posted by `opencodejr[bot]` in bronger's OpenCode 2 feature request. That request follows Heinrich-XIAO's earlier report, and neriousy documented the `resume: false` option used to return control to the user. [OpenCode issue #65603](https://github.com/anomalyco/opencode/issues/65603) · [Original plugin example](https://github.com/anomalyco/opencode/issues/65603#issuecomment-7083789563) · [Earlier issue #12716](https://github.com/anomalyco/opencode/issues/12716) · [Maintainer follow-up](https://github.com/anomalyco/opencode/issues/65603#issuecomment-7478835671)

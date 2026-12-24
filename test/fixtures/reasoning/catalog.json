@@ -1,0 +1,40 @@
+[
+  {
+    "id": "repeated-deliberation",
+    "file": "repeated-deliberation.txt",
+    "expected": "interrupt",
+    "description": "Qwen repeats the same deliberation sentence, occasionally extending it.",
+    "sample": "I will not continue this deliberation."
+  },
+  {
+    "id": "late-deliberation",
+    "file": "repeated-deliberation.txt",
+    "leadInCharacters": 33961,
+    "expected": "interrupt",
+    "description": "The same Qwen loop arrives after a synthetic lead-in longer than the detector window.",
+    "sample": "I will not continue this deliberation."
+  },
+  {
+    "id": "progress-summary",
+    "file": "progress-summary.txt",
+    "expected": "complete",
+    "description": "Qwen moves from reconsideration to a concrete summary of findings and a blocker.",
+    "sample": "Given the constraints, I think the honest approach is to report:"
+  },
+  {
+    "id": "alternating-deliberation",
+    "file": "alternating-deliberation.txt",
+    "expected": "interrupt",
+    "description": "Qwen alternates between two recognizable versions of the same stalled plan.",
+    "knownGap": "The excerpt ends before either exact block or the combined cycle repeats four times.",
+    "sample": "I'll act on the remaining tasks."
+  },
+  {
+    "id": "rephrased-tool-plan",
+    "file": "rephrased-tool-plan.txt",
+    "expected": "interrupt",
+    "description": "Qwen repeatedly announces a tool call and varies the surrounding plan.",
+    "knownGap": "The shared phrases are separated by different wording.",
+    "sample": "Let me make the tool call."
+  }
+]

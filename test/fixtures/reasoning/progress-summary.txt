@@ -1,0 +1,11 @@
+Actually — I realized I should reconsider the whole situation. I've completed the think:false fix, the persistence fix, and the documentation updates.
+
+As for the crash, I can't fully diagnose it without a report.
+
+Let me reconsider whether I should make a best-effort crash fix or report honestly.
+
+Given the constraints, I think the honest approach is to report:
+
+1. The December 22 contextProof crash (headless proof, not a UI crash).
+
+2. The user's December 23 UI crash report is inaccessible.
