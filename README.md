@@ -20,6 +20,21 @@ The default configuration stops when it detects a loop. To enable one automatic 
 
 If you already use the detector from `opencode-config`, replace that entry with this one so OpenCode loads one copy. Run `opencode reload` to apply the change. [OpenCode plugin loading](https://opencode.ai/docs/build/plugins/#load)
 
+### Compact before continuing
+
+Add both settings to the plugin entry's `options` to run OpenCode's built-in compaction after a detected loop.
+
+```json
+{
+  "autoResume": true,
+  "compactBeforeResume": true
+}
+```
+
+The plugin interrupts the stream, waits for it to stop, requests a checkpoint, and sends the continuation note after OpenCode finishes the summary. The retry reads the checkpoint and the recent conversation OpenCode keeps. If compaction fails or is cancelled, the plugin skips the automatic continuation. The once-per-prompt limit still applies.
+
+Compaction on recovery is off by default. Enabling it adds a summary request on each eligible recovery, regardless of the session's size. The summarizer can still read a long transcript, so the biggest reduction is in the following request. OpenCode uses its configured compaction model and retention settings. [OpenCode compaction](https://opencode.ai/docs/compaction/)
+
 ## Run the tests
 
 With Node.js 24 LTS or later, install the development dependencies and run the unit tests.
@@ -61,7 +76,7 @@ The integration tests also require OpenCode 2 on your PATH. Set `OPENCODE_TEST_B
 npm run test:integration
 ```
 
-The tests launch real OpenCode against a local [aimock](https://github.com/CopilotKit/aimock) server with an isolated config and temporary project. They check normal completion with the plugin disabled, cancellation of both reasoning and answer streams, one successful recovery carrying the original prompt and recovery note, and a second loop that stops without a third request. Two tests also replay the captured Qwen progress summary and the late-deliberation fixture. The tests verify client-initiated disconnects in aimock’s request journal and check OpenCode’s session API. Failed tests print the path to the OpenCode log. The simulator uses scripted SSE chunks and requires no model or API key.
+The tests launch real OpenCode against a local [aimock](https://github.com/CopilotKit/aimock) server with an isolated config and temporary project. They check normal completion with the plugin disabled, cancellation of both reasoning and answer streams, one successful recovery carrying the original prompt and recovery note, and a second loop that stops without a third request. Two tests also replay the captured Qwen progress summary and the late-deliberation fixture. Compaction tests verify that a successful checkpoint reaches the continuation request and a failed summary leaves the session stopped. The tests verify client-initiated disconnects in aimock’s request journal and check OpenCode’s session API. Failed tests print the path to the OpenCode log. The simulator uses scripted SSE chunks and requires no model or API key.
 
 ### Run the simulator manually
 
@@ -70,6 +85,6 @@ npm run simulate -- --list-fixtures
 npm run simulate -- --fixture repeated-deliberation --port 8765
 ```
 
-Point an OpenAI-compatible provider at `http://127.0.0.1:8765/v1` with model `loop`. Omit `--fixture` for the built-in scripted loop. Use `--channel content` to stream the loop as answer text, or `--channel reasoning` to use Ollama's reasoning field. Add `--recover` to return a normal answer on the second and subsequent requests.
+Point an OpenAI-compatible provider at `http://127.0.0.1:8765/v1` with model `loop`. Omit `--fixture` for the built-in scripted loop. Use `--channel content` to stream the loop as answer text, or `--channel reasoning` to use Ollama's reasoning field. Add `--recover` to return a normal answer after the first request, or `--compact` to serve a checkpoint between the loop and the recovered reply.
 
 This plugin adapts the example posted by `opencodejr[bot]` in bronger's OpenCode 2 feature request. That request follows Heinrich-XIAO's earlier report, and neriousy documented the `resume: false` option used to return control to the user. [OpenCode issue #65603](https://github.com/anomalyco/opencode/issues/65603) · [Original plugin example](https://github.com/anomalyco/opencode/issues/65603#issuecomment-7083789563) · [Earlier issue #12716](https://github.com/anomalyco/opencode/issues/12716) · [Maintainer follow-up](https://github.com/anomalyco/opencode/issues/65603#issuecomment-7478835671)

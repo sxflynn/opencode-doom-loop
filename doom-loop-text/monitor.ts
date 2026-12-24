@@ -75,6 +75,10 @@ export function createLoopMonitor(options: DetectorOptions) {
       return { sessionID, channel, length: match.length, prompt: message.prompt }
     },
 
+    canResume({ sessionID, prompt }: Loop) {
+      return !!prompt && recovery.canResume(sessionID, prompt)
+    },
+
     reserveRecovery({ sessionID, prompt }: Loop): string | undefined {
       if (prompt && recovery.reserve(sessionID, prompt)) return prompt.promptID
     },

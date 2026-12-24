@@ -8,6 +8,12 @@ import { recoveryMessage } from "./recovery.ts"
 
 const id = "doom-loop-text"
 
+type PendingCompaction = {
+  inputID: string
+  started: boolean
+  finish: (completed: boolean) => void
+}
+
 export default Plugin.define({
   id,
   setup(ctx) {
@@ -15,6 +21,22 @@ export default Plugin.define({
     const monitor = createLoopMonitor(options)
     const controller = new AbortController()
     const { signal } = controller
+    const compactions = new Map<string, PendingCompaction>()
+
+    async function compactForRecovery(sessionID: string, promptID: string) {
+      if (compactions.has(sessionID)) return false
+      const inputID = `msg_doom_loop_compaction_${promptID}`
+      const { promise, resolve } = Promise.withResolvers<boolean>()
+      // Register before admission so a fast compaction cannot finish before we start listening.
+      compactions.set(sessionID, { inputID, started: false, finish: resolve })
+      try {
+        const admitted = await ctx.session.compact({ sessionID, id: inputID }, { signal })
+        // OpenCode can merge this request into an already pending compaction.
+        return admitted.id === inputID && await promise
+      } finally {
+        compactions.delete(sessionID)
+      }
+    }
 
     async function interruptLoop(loop: Loop) {
       const { sessionID, channel, length } = loop
@@ -38,6 +60,16 @@ export default Plugin.define({
         return
       }
 
+      if (options.compactBeforeResume) {
+        if (!await compactForRecovery(sessionID, promptID)) {
+          if (!signal.aborted) console.warn(`[${id}] skipped automatic continuation in ${sessionID} (compaction did not complete)`)
+          return
+        }
+        if (!monitor.canResume(loop)) return
+        await ctx.session.wait({ sessionID }, { signal })
+        if (signal.aborted || !monitor.canResume(loop)) return
+      }
+
       await ctx.session.synthetic({
         sessionID,
         id: `msg_doom_loop_recovery_${promptID}`,
@@ -57,12 +89,17 @@ export default Plugin.define({
           "session.inbox.enqueued",
           "session.inbox.delivered",
           "session.inbox.cancelled",
+          "session.compaction.started",
+          "session.compaction.ended",
+          "session.compaction.failed",
+          "session.execution.interrupted",
           "session.deleted",
         ],
         signal,
       })
       for await (const { type, data } of events) {
         if (signal.aborted) break
+        const compaction = compactions.get(data.sessionID)
         switch (type) {
           case "session.inbox.enqueued":
             if (data.item.type === "user") monitor.enqueue(data.sessionID, data.inboxID)
@@ -72,9 +109,25 @@ export default Plugin.define({
             break
           case "session.inbox.cancelled":
             monitor.cancel(data.sessionID, data.inboxID)
+            if (compaction?.inputID === data.inboxID) compaction.finish(false)
+            break
+          case "session.compaction.started":
+            if (compaction && data.reason === "manual") compaction.started = compaction.inputID === data.inputID
+            break
+          case "session.compaction.ended":
+            if (data.reason === "manual" && compaction?.started) compaction.finish(true)
+            break
+          case "session.compaction.failed":
+            if (compaction && data.reason === "manual" && (compaction.started || compaction.inputID === data.inputID)) {
+              compaction.finish(false)
+            }
+            break
+          case "session.execution.interrupted":
+            if (compaction?.started) compaction.finish(false)
             break
           case "session.deleted":
             monitor.remove(data.sessionID)
+            compaction?.finish(false)
             break
           case "session.text.delta":
           case "session.reasoning.delta": {
@@ -97,9 +150,14 @@ export default Plugin.define({
       }
     }
 
+    function stop() {
+      controller.abort()
+      for (const compaction of compactions.values()) compaction.finish(false)
+    }
+
     void watch().catch((error) => {
       if (!signal.aborted) console.warn(`[${id}] event watcher stopped`, error)
-    })
-    return () => controller.abort()
+    }).finally(stop)
+    return stop
   },
 })

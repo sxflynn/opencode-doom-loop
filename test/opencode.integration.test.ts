@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises"
 import { isChatCompletionBody } from "@copilotkit/aimock"
 import { launchOpenCode, waitFor } from "./opencode.ts"
 import { fixtureText, getReasoningFixture, splitIntoDeltas, type ReasoningFixture } from "./reasoning-fixtures.ts"
-import { finished, recovered, sentence, startSimulator } from "./simulator.ts"
+import { compacted, finished, recovered, sentence, startSimulator } from "./simulator.ts"
 
 const prompt = "Doom-loop integration test. Please respond."
 const customNote = "Continue the assigned task. Try the next useful action."
@@ -151,4 +151,52 @@ async function verify(t: TestContext, scenario: Scenario) {
 
 for (const scenario of scenarios) {
   test(scenario.name, { timeout: 40_000 }, (t) => verify(t, scenario))
+}
+
+for (const compaction of ["success", "failure"] as const) {
+  test(
+    compaction === "success" ? "continues only after the session is compacted" : "leaves the session stopped if compaction fails",
+    { timeout: 40_000 },
+    async (t) => {
+      const simulator = await startSimulator({ compaction, holdAfterLoop: true })
+      t.after(() => simulator.close())
+      const openCode = await launchOpenCode(t, {
+        providerURL: simulator.baseURL,
+        plugin: { autoResume: true, compactBeforeResume: true, message: customNote },
+      })
+      const session = await openCode.createSession()
+      await session.prompt(prompt)
+
+      const succeeded = compaction === "success"
+      const checkpoint = await waitFor("the compaction result", t.signal, async () =>
+        (await session.messages()).find(({ type, status }) =>
+          type === "compaction" && status === (succeeded ? "completed" : "failed")),
+      )
+      if (succeeded) {
+        assert.equal(checkpoint.summary, compacted)
+        await waitFor("the recovered answer", t.signal, async () => {
+          const messages = await session.messages()
+          if (messages.some(({ type, time, content }) =>
+            type === "assistant" && time?.completed && content?.some(({ text }) => text === recovered)
+          ) && (await session.info()).outcome === "succeeded") return true
+        })
+      } else {
+        await delay(quietPeriodMs, undefined, { signal: t.signal })
+      }
+
+      const journal = simulator.requests()
+      assert.equal(journal.length, succeeded ? 3 : 2)
+      assert.equal(journal[0].response.interruptReason, "client aborted")
+      assert.equal(journal[1].response.status, succeeded ? 200 : 400)
+      assert.ok(JSON.stringify(journal[1].body).includes(prompt), "The summarizer saw the original task")
+      assert.ok(!JSON.stringify(journal[1].body).includes(customNote), "The continuation note was held until after compaction")
+      const notes = (await session.messages()).filter(({ type }) => type === "synthetic")
+      assert.deepEqual(notes.map(({ text }) => text), succeeded ? [customNote] : [])
+      if (succeeded) {
+        assert.ok(JSON.stringify(journal[2].body).includes(JSON.stringify(compacted).slice(1, -1)), "The retry reads the completed checkpoint")
+        assert.ok(JSON.stringify(journal[2].body).includes(customNote), "The retry reads the recovery note")
+      }
+      openCode.markPassed()
+    },
+  )
 }

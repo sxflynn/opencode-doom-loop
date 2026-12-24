@@ -8,7 +8,8 @@
         "minUnit": 20,
         "maxUnit": 400,
         "repeats": 4,
-        "autoResume": true
+        "autoResume": true,
+        "compactBeforeResume": true
         // Optionally set "message" to override the recovery prompt.
       }
     }

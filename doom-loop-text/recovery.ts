@@ -10,6 +10,11 @@ const maxPendingPrompts = 100
 export function createRecovery() {
   const sessions = new Map<string, State>()
 
+  function canResume(sessionID: string, task: RecoveryPrompt) {
+    const state = sessions.get(sessionID)
+    return state?.task === task && state.pending.size === 0
+  }
+
   return {
     enqueue(sessionID: string, promptID: string) {
       const state = sessions.get(sessionID) ?? { pending: new Set<string>() }
@@ -36,9 +41,9 @@ export function createRecovery() {
     current(sessionID: string) {
       return sessions.get(sessionID)?.task
     },
+    canResume,
     reserve(sessionID: string, task: RecoveryPrompt | undefined) {
-      const state = sessions.get(sessionID)
-      if (!task || state?.task !== task || task.retried || state.pending.size) return false
+      if (!task || task.retried || !canResume(sessionID, task)) return false
       task.retried = true
       return true
     },

@@ -12,7 +12,7 @@ const model = { providerID: "simulator", id: "loop" }
 
 type TestOptions = {
   providerURL: string
-  plugin?: { autoResume?: boolean; message?: string }
+  plugin?: { autoResume?: boolean; compactBeforeResume?: boolean; message?: string }
 }
 
 export type Message = {
@@ -23,6 +23,8 @@ export type Message = {
   error?: { type?: string }
   content?: { type: string; text?: string }[]
   text?: string
+  status?: string
+  summary?: string
 }
 
 export async function waitFor<T>(description: string, signal: AbortSignal, check: () => Promise<T | undefined>) {

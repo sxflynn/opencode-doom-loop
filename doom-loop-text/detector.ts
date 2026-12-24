@@ -27,7 +27,9 @@ export function readOptions(options: Readonly<Record<string, unknown>>) {
   }
   const autoResume = options.autoResume ?? false
   if (typeof autoResume !== "boolean") throw new Error("[autoResume] expected a boolean")
-  return { window, minUnit, maxUnit, repeats, message, autoResume }
+  const compactBeforeResume = options.compactBeforeResume ?? false
+  if (typeof compactBeforeResume !== "boolean") throw new Error("[compactBeforeResume] expected a boolean")
+  return { window, minUnit, maxUnit, repeats, message, autoResume, compactBeforeResume }
 }
 
 function hasCopies(text: string, end: number, length: number, repeats: number) {

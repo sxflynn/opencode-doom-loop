@@ -5,6 +5,13 @@ import { fixtureText, getReasoningFixture, reasoningFixtures, splitIntoDeltas } 
 
 export const finished = "SIMULATOR_FINISHED"
 export const recovered = "SIMULATOR_RECOVERED"
+export const compacted = [
+  "## Objective",
+  "Respond to the user's original request.",
+  "",
+  "## Important Context",
+  "The previous reply was interrupted after repeating its reasoning.",
+].join("\n")
 export const sentence = "I'm ending my response."
 
 const fragments = ["I'm end", "ing my ", "response.", " "]
@@ -14,6 +21,7 @@ type Channel = "reasoning_content" | "reasoning" | "content"
 type SimulatorOptions = {
   channel?: Channel
   recover?: boolean
+  compaction?: "success" | "failure"
   holdAfterLoop?: boolean
   port?: number
   deltas?: readonly string[]
@@ -33,6 +41,7 @@ function frame(delta: Record<string, string>, finishReason: "stop" | null = null
 export async function startSimulator({
   channel = "reasoning_content",
   recover = false,
+  compaction,
   holdAfterLoop = false,
   port = 0,
   deltas,
@@ -58,8 +67,16 @@ export async function startSimulator({
     timing.hold = { afterFrames: 1 + (deltas?.length ?? 5 * fragments.length) }
   }
 
-  if (recover) {
+  if (compaction || recover) {
     mock.on({ ...match, sequenceIndex: 0 }, loop, timing)
+    if (compaction === "success") {
+      mock.on({ ...match, sequenceIndex: 1 }, { content: compacted })
+    } else if (compaction === "failure") {
+      mock.on({ ...match, sequenceIndex: 1 }, {
+        status: 400,
+        error: { message: "Simulator rejected the compaction request", type: "invalid_request_error" },
+      })
+    }
     mock.on(match, { content: recovered })
   } else {
     mock.on(match, loop, timing)
@@ -79,6 +96,7 @@ async function serveFromCommandLine(values: {
   channel: string
   port: string
   recover?: boolean
+  compact?: boolean
   fixture?: string
 }) {
   const { channel } = values
@@ -90,7 +108,7 @@ async function serveFromCommandLine(values: {
   const fixture = values.fixture ? getReasoningFixture(values.fixture) : undefined
   const deltas = fixture ? splitIntoDeltas(fixtureText(fixture), fixture.leadInCharacters ? 128 : 24) : undefined
   const simulator = await startSimulator({
-    channel, port, recover: values.recover, deltas,
+    channel, port, recover: values.recover, compaction: values.compact ? "success" : undefined, deltas,
     latencyMs: fixture?.leadInCharacters ? 12 : undefined,
   })
   console.log(`Simulator listening at ${simulator.baseURL} (model: loop)`)
@@ -105,6 +123,7 @@ if (import.meta.main) {
       channel: { type: "string", default: "reasoning_content" },
       port: { type: "string", default: "8765" },
       recover: { type: "boolean" },
+      compact: { type: "boolean" },
       fixture: { type: "string" },
       "list-fixtures": { type: "boolean" },
     },
