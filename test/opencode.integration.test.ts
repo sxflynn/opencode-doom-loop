@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test, type TestContext } from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
+import { isChatCompletionBody } from "@copilotkit/aimock"
 import { launchOpenCode, waitFor } from "./opencode.ts"
 import { finished, recovered, sentence, startSimulator } from "./simulator.ts"
 
@@ -54,18 +55,22 @@ const scenarios: Scenario[] = [
 
 async function verify(t: TestContext, scenario: Scenario) {
   const { channel, plugin, requests, outcome, answer } = scenario
-  const simulator = await startSimulator({ channel, recover: answer === recovered })
+  const simulator = await startSimulator({
+    channel,
+    recover: answer === recovered,
+    holdAfterLoop: plugin !== undefined,
+  })
   t.after(() => simulator.close())
 
   const openCode = await launchOpenCode(t, { providerURL: simulator.baseURL, plugin })
   const session = await openCode.createSession()
   const user = await session.prompt(prompt)
   await waitFor("the expected number of completed assistant messages and provider streams", t.signal, async () => {
-    assert.ok(simulator.requests.length <= requests.length, "Unexpected provider request")
+    const journal = simulator.requests()
+    assert.ok(journal.length <= requests.length, "Unexpected provider request")
     const assistants = (await session.messages()).filter((message) => message.type === "assistant")
     const info = await session.info()
-    if (simulator.requests.length === requests.length &&
-        simulator.requests.every(({ result }) => result !== undefined) &&
+    if (journal.length === requests.length &&
         assistants.length === requests.length && assistants.every((message) => message.time?.completed) &&
         info.outcome === outcome) return true
   })
@@ -74,7 +79,17 @@ async function verify(t: TestContext, scenario: Scenario) {
   if (plugin?.autoResume && outcome === "interrupted") {
     await delay(quietPeriodMs, undefined, { signal: t.signal })
   }
-  assert.deepEqual(simulator.requests.map(({ result }) => result), requests)
+  const journal = simulator.requests()
+  assert.equal(journal.length, requests.length)
+  for (const [index, { response }] of journal.entries()) {
+    assert.equal(response.status, 200, "A fixture served the provider request")
+    if (requests[index] === "disconnected") {
+      assert.equal(response.interrupted, true)
+      assert.equal(response.interruptReason, "client aborted", "OpenCode closed the provider stream")
+    } else {
+      assert.ok(!response.interrupted, "The provider stream completed")
+    }
+  }
   assert.equal((await session.info()).outcome, outcome)
   const messages = await session.messages()
   assert.deepEqual(messages.filter((message) => message.type === "user").map(({ id }) => id), [user.id])
@@ -87,10 +102,11 @@ async function verify(t: TestContext, scenario: Scenario) {
     const note = notes[0].text
     assert.ok(note?.trim(), "A recovery note appears in the transcript")
     if (plugin.message) assert.equal(note, plugin.message)
-    const continuation = simulator.requests[1].messages
-    assert.ok(continuation.some(({ role, content }) => role === "user" && content === prompt),
+    const continuation = journal[1].body
+    assert.ok(isChatCompletionBody(continuation), "The retry sent a Chat Completions request")
+    assert.ok(continuation.messages.some(({ role, content }) => role === "user" && content === prompt),
       "The retry carries the original user prompt")
-    assert.ok(continuation.some(({ content }) => content === note),
+    assert.ok(continuation.messages.some(({ content }) => content === note),
       "The retry carries the note shown in the transcript")
   }
 

@@ -36,7 +36,7 @@ export function createRecovery() {
     current(sessionID: string) {
       return sessions.get(sessionID)?.task
     },
-    reserve(sessionID: string, task: RecoveryPrompt) {
+    reserve(sessionID: string, task: RecoveryPrompt | undefined) {
       const state = sessions.get(sessionID)
       if (!task || state?.task !== task || task.retried || state.pending.size) return false
       task.retried = true

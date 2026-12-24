@@ -19,5 +19,8 @@
     "test": "node --test doom-loop-text/*.test.ts",
     "test:integration": "node --test test/opencode.integration.test.ts",
     "simulate": "node test/simulator.ts"
+  },
+  "devDependencies": {
+    "@copilotkit/aimock": "1.62.0"
   }
 }

@@ -22,9 +22,10 @@ If you already use the detector from `opencode-config`, replace that entry with 
 
 ## Run the tests
 
-With Node.js 24 LTS or later, run the detector and recovery unit tests.
+With Node.js 24 LTS or later, install the development dependencies and run the unit tests.
 
 ```sh
+npm ci
 npm test
 ```
 
@@ -34,7 +35,7 @@ The integration tests also require OpenCode 2 on your PATH. Set `OPENCODE_TEST_B
 npm run test:integration
 ```
 
-The tests launch real OpenCode against a loopback OpenAI-compatible server with an isolated config and temporary project. They check normal completion with the plugin disabled, cancellation of both reasoning and answer streams, one successful recovery carrying the original prompt and recovery note, and a second loop that stops without a third request. The tests check the HTTP stream and OpenCode’s session API. Failed tests print the path to the OpenCode log. The simulator uses scripted SSE chunks and requires no model or API key.
+The tests launch real OpenCode against a local [aimock](https://github.com/CopilotKit/aimock) server with an isolated config and temporary project. They check normal completion with the plugin disabled, cancellation of both reasoning and answer streams, one successful recovery carrying the original prompt and recovery note, and a second loop that stops without a third request. The tests verify client-initiated disconnects in aimock’s request journal and check OpenCode’s session API. Failed tests print the path to the OpenCode log. The simulator uses scripted SSE chunks and requires no model or API key.
 
 ### Run the simulator manually
 
