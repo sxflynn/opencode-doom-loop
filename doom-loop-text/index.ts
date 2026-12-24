@@ -45,7 +45,7 @@ export default Plugin.define({
 
       if (match.kind === "periodic") {
         const { length } = match
-        console.warn(`[${id}] stopped ${sessionID} after repeated ${channel} (${length} characters × ${options.repeats})`)
+        console.warn(`[${id}] stopped ${sessionID} after repeated ${channel} (${length} characters x ${options.repeats})`)
       } else {
         console.warn(`[${id}] stopped ${sessionID} after a pair of reasoning sentences recurred ${options.repeats} times`)
       }
