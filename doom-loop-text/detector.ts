@@ -1,4 +1,4 @@
-type Options = {
+export type DetectorOptions = {
   window: number
   minUnit: number
   maxUnit: number
@@ -38,7 +38,7 @@ function hasCopies(text: string, end: number, length: number, repeats: number) {
   return true
 }
 
-export function scanDelta(previous: string, delta: string, options: Options) {
+export function scanDelta(previous: string, delta: string, options: DetectorOptions) {
   const text = (previous + delta).replace(/\s+/g, " ")
   const firstEnd = Math.max(previous.length + 1, options.minUnit * options.repeats)
   // Check every new endpoint so detection is independent of stream chunk boundaries.

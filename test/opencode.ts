@@ -1,0 +1,144 @@
+import { spawn } from "node:child_process"
+import { randomBytes } from "node:crypto"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import type { TestContext } from "node:test"
+import { setTimeout as delay } from "node:timers/promises"
+import { fileURLToPath } from "node:url"
+
+const checkout = fileURLToPath(new URL("../", import.meta.url))
+const model = { providerID: "simulator", id: "loop" }
+
+type TestOptions = {
+  providerURL: string
+  plugin?: { autoResume?: boolean; message?: string }
+}
+
+export type Message = {
+  id: string
+  type: string
+  time?: { completed?: number }
+  finish?: string
+  error?: { type?: string }
+  content?: { type: string; text?: string }[]
+  text?: string
+}
+
+export async function waitFor<T>(description: string, signal: AbortSignal, check: () => Promise<T | undefined>) {
+  const deadline = performance.now() + 15_000
+  do {
+    signal.throwIfAborted()
+    const value = await check()
+    if (value !== undefined) return value
+    await delay(50, undefined, { signal })
+  } while (performance.now() < deadline)
+  throw new Error(`Timed out waiting for ${description}`)
+}
+
+export async function launchOpenCode(t: TestContext, { providerURL, plugin }: TestOptions) {
+  const root = await mkdtemp(join(tmpdir(), "doom-loop-check-"))
+  const project = join(root, "project")
+  const log = join(root, "server.log")
+  let output = ""
+  let passed = false
+  let stop: (() => Promise<void>) | undefined
+  t.after(async () => {
+    await stop?.()
+    if (passed) {
+      await rm(root, { recursive: true, force: true })
+    } else {
+      await writeFile(log, output)
+      t.diagnostic(`OpenCode log: ${log}`)
+    }
+  })
+
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("OPENCODE_")))
+  env.HOME = root
+  for (const name of ["CONFIG", "DATA", "STATE", "CACHE"]) {
+    env[`XDG_${name}_HOME`] = join(root, name.toLowerCase())
+  }
+  const password = randomBytes(24).toString("hex")
+  env.OPENCODE_PASSWORD = password
+  env.OPENCODE_SERVER_PASSWORD = password
+  const pluginPath = resolve(process.env.OPENCODE_TEST_PLUGIN || checkout)
+  await mkdir(project)
+  await writeFile(join(project, "opencode.json"), JSON.stringify({
+    model: `${model.providerID}/${model.id}`,
+    providers: {
+      [model.providerID]: {
+        package: "@opencode/ai/providers/openai-compatible",
+        settings: { baseURL: providerURL, apiKey: "fake" },
+        models: { [model.id]: { name: "Deterministic loop", limit: { context: 32768, output: 4096 } } },
+      },
+    },
+    plugins: plugin === undefined ? [] : [{ package: pluginPath, options: plugin }],
+  }))
+
+  const executable = process.env.OPENCODE_TEST_BIN || "opencode"
+  const child = spawn(executable, ["serve", "--hostname", "127.0.0.1", "--port", "0", "--print-logs"], {
+    cwd: project,
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.setEncoding("utf8").on("data", (chunk: string) => { output += chunk })
+  }
+  let spawnError: Error | undefined
+  child.once("error", (error) => { spawnError = error })
+  const closed = new Promise<void>((done) => child.once("close", () => done()))
+  stop = async () => {
+    child.kill("SIGTERM")
+    const force = setTimeout(() => child.kill("SIGKILL"), 3000)
+    try {
+      await closed
+    } finally {
+      clearTimeout(force)
+    }
+  }
+
+  function ensureRunning() {
+    if (spawnError) throw new Error(`Could not launch OpenCode using ${executable}`, { cause: spawnError })
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`OpenCode exited early (${child.exitCode ?? child.signalCode})`)
+    }
+  }
+
+  const baseURL = await waitFor("the OpenCode server to start", t.signal, async () => {
+    ensureRunning()
+    return /server listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(output)?.[1]
+  })
+  const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`
+
+  async function request<T>(path: string, body?: object) {
+    ensureRunning()
+    const response = await fetch(baseURL + path, {
+      method: body ? "POST" : "GET",
+      headers: { "Content-Type": "application/json", Authorization: authorization },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.any([t.signal, AbortSignal.timeout(5000)]),
+    })
+    if (!response.ok) throw new Error(`${path} returned ${response.status}: ${await response.text()}`)
+    const result = await response.json() as { data: T }
+    return result.data
+  }
+
+  return {
+    async createSession() {
+      const session = await request<{ id: string }>("/api/session", {
+        title: "Doom-loop integration check",
+        agent: "build",
+        model,
+        location: { directory: project },
+      })
+      const path = `/api/session/${session.id}`
+      return {
+        prompt: (text: string) => request<Message>(`${path}/prompt`, { text }),
+        messages: () => request<Message[]>(`${path}/message?order=asc&limit=100`),
+        info: () => request<{ outcome?: string }>(path),
+      }
+    },
+
+    markPassed() { passed = true },
+  }
+}

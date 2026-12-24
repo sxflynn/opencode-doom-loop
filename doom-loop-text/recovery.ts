@@ -1,8 +1,8 @@
 export const recoveryMessage =
   "Continue the user’s original task from the progress already made. Your last response was interrupted after it repeated itself. Take the next concrete step that advances the task. If the task is complete or you’re blocked, briefly report the result or blocker and stop."
 
-type Task = { promptID: string; retried: boolean }
-type State = { pending: Set<string>; task?: Task }
+export type RecoveryPrompt = { promptID: string; retried: boolean }
+type State = { pending: Set<string>; task?: RecoveryPrompt }
 
 const maxSessions = 500
 const maxPendingPrompts = 100
@@ -36,7 +36,7 @@ export function createRecovery() {
     current(sessionID: string) {
       return sessions.get(sessionID)?.task
     },
-    reserve(sessionID: string, task: Task | undefined) {
+    reserve(sessionID: string, task: RecoveryPrompt) {
       const state = sessions.get(sessionID)
       if (!task || state?.task !== task || task.retried || state.pending.size) return false
       task.retried = true

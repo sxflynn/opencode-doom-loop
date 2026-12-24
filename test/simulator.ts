@@ -11,7 +11,8 @@ const fragments = ["I'm end", "ing my ", "response.", " "]
 
 type Channel = "reasoning_content" | "reasoning" | "content"
 type StreamResult = "finished" | "disconnected"
-type ProviderRequest = { messages: unknown; result?: StreamResult }
+type ProviderMessage = { role?: string; content?: unknown }
+type ProviderRequest = { messages: ProviderMessage[]; result?: StreamResult }
 
 function frame(delta: Record<string, string>, finishReason: "stop" | null = null) {
   return `data: ${JSON.stringify({

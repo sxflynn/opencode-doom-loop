@@ -9,14 +9,15 @@
   "files": [
     "doom-loop-text/index.ts",
     "doom-loop-text/detector.ts",
+    "doom-loop-text/monitor.ts",
     "doom-loop-text/recovery.ts"
   ],
   "dependencies": {
     "@opencode/plugin": "2.6.6"
   },
   "scripts": {
-    "test": "node --test doom-loop-text/detector.test.ts doom-loop-text/recovery.test.ts",
-    "test:integration": "node --test doom-loop-text/opencode.integration.test.ts",
-    "simulate": "node doom-loop-text/simulator.ts"
+    "test": "node --test doom-loop-text/*.test.ts",
+    "test:integration": "node --test test/opencode.integration.test.ts",
+    "simulate": "node test/simulator.ts"
   }
 }
