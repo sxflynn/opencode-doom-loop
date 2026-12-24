@@ -1,5 +1,5 @@
 export const recoveryMessage =
-  "Continue the user’s original task from the progress already made. Your last response was interrupted after it repeated itself. Take the next concrete step that advances the task. If the task is complete or you’re blocked, briefly report the result or blocker and stop."
+  "[doom-loop] Continue the user's original task from the progress already made. Your last response was interrupted after it repeated itself. Take the next concrete step that advances the task. If the task is complete or you're blocked, briefly report the result or blocker and stop."
 
 export type RecoveryPrompt = { promptID: string; retried: boolean }
 type State = { pending: Set<string>; task?: RecoveryPrompt }
