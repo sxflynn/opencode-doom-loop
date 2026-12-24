@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    {
+      "package": "/absolute/path/to/opencode-doom-loop",
+      "options": {
+        "window": 4000,
+        "minUnit": 20,
+        "maxUnit": 400,
+        "repeats": 4,
+        "autoResume": true
+        // Optionally set "message" to override the recovery prompt.
+      }
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+export const recoveryMessage =
+  "Continue the user’s original task from the progress already made. Your last response was interrupted after it repeated itself. Take the next concrete step that advances the task. If the task is complete or you’re blocked, briefly report the result or blocker and stop."
+
+type Task = { promptID: string; retried: boolean }
+type State = { pending: Set<string>; task?: Task }
+
+const maxSessions = 500
+const maxPendingPrompts = 100
+
+export function createRecovery() {
+  const sessions = new Map<string, State>()
+
+  return {
+    enqueue(sessionID: string, promptID: string) {
+      const state = sessions.get(sessionID) ?? { pending: new Set<string>() }
+      sessions.delete(sessionID)
+      sessions.set(sessionID, state)
+      if (sessions.size > maxSessions) sessions.delete(sessions.keys().next().value!)
+      if (state.pending.size >= maxPendingPrompts) {
+        // Fail closed until a tracked new prompt is delivered.
+        state.pending.clear()
+        state.task = undefined
+      }
+      state.pending.add(promptID)
+    },
+    deliver(sessionID: string, promptID: string) {
+      const state = sessions.get(sessionID)
+      if (state?.pending.delete(promptID)) state.task = { promptID, retried: false }
+    },
+    cancel(sessionID: string, promptID: string) {
+      sessions.get(sessionID)?.pending.delete(promptID)
+    },
+    remove(sessionID: string) {
+      sessions.delete(sessionID)
+    },
+    current(sessionID: string) {
+      return sessions.get(sessionID)?.task
+    },
+    reserve(sessionID: string, task: Task | undefined) {
+      const state = sessions.get(sessionID)
+      if (!task || state?.task !== task || task.retried || state.pending.size) return false
+      task.retried = true
+      return true
+    },
+  }
+}
