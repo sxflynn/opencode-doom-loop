@@ -13,5 +13,10 @@
   ],
   "dependencies": {
     "@opencode/plugin": "2.6.6"
+  },
+  "scripts": {
+    "test": "node --test doom-loop-text/detector.test.ts doom-loop-text/recovery.test.ts",
+    "test:integration": "node --test doom-loop-text/opencode.integration.test.ts",
+    "simulate": "node doom-loop-text/simulator.ts"
   }
 }
