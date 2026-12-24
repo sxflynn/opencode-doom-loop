@@ -61,6 +61,13 @@ const scenarios: Scenario[] = [
     outcome: "interrupted",
   },
   {
+    name: "Qwen fixture: interrupts a recurring tool plan late in a reasoning stream",
+    fixture: getReasoningFixture("late-rephrased-tool-plan"),
+    plugin: {},
+    requests: ["disconnected"],
+    outcome: "interrupted",
+  },
+  {
     name: "Qwen fixture: lets the progress summary finish with the plugin active",
     fixture: getReasoningFixture("progress-summary"),
     plugin: {},

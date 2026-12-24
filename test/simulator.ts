@@ -112,7 +112,7 @@ async function serveFromCommandLine(values: {
     latencyMs: fixture?.leadInCharacters ? 12 : undefined,
   })
   console.log(`Simulator listening at ${simulator.baseURL} (model: loop)`)
-  if (fixture) console.log(`Fixture: ${fixture.id} · expected ${fixture.expected}${fixture.knownGap ? " · known gap" : ""}`)
+  if (fixture) console.log(`Fixture: ${fixture.id} · expected ${fixture.expected}`)
   await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")])
   await simulator.close()
 }
@@ -129,8 +129,8 @@ if (import.meta.main) {
     },
   })
   if (values["list-fixtures"]) {
-    console.table(reasoningFixtures.map(({ id, expected, knownGap }) => ({
-      fixture: id, expected, coverage: knownGap ? "known gap" : "covered",
+    console.table(reasoningFixtures.map(({ id, expected, source, leadInCharacters }) => ({
+      fixture: id, expected, source: source ?? (leadInCharacters ? "Qwen + synthetic lead-in" : "Qwen"),
     })))
   } else {
     await serveFromCommandLine(values)

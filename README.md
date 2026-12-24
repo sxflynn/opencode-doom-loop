@@ -1,8 +1,16 @@
 # OpenCode doom-loop detector
 
-The detector interrupts a turn after four consecutive copies of a text fragment. It checks streamed answer text and reasoning separately, normalizes whitespace, and looks for fragments of 20–400 characters in the latest 4,000 characters. Already displayed output stays in the conversation.
+The detector interrupts a turn after four consecutive copies of a text fragment. It checks streamed answer text and reasoning separately, normalizes whitespace, and looks for fragments of 20–400 characters in the latest 4,000 characters. In reasoning, it also interrupts when the same pair of adjacent prose sentences recurs four times within that window, even if the text between pairs changes. Already displayed output stays in the conversation.
 
 Set `autoResume: true` in the plugin entry to recover once per newly delivered user prompt. When the detector successfully interrupts, it adds a continuation note and takes one more attempt on the same task. The note asks the assistant to build on the progress already made, take the next step that advances the task, or briefly report completion or a blocker. A second detected loop stops the session. Normal completion, manual stops, provider errors, and goal-generated messages do not grant another retry. A newer queued user prompt takes precedence. After a server reload, recovery is available once a new user prompt is delivered.
+
+## Install from GitHub
+
+Use OpenCode 2. Add `github:sxflynn/opencode-doom-loop#main` to the `plugins` array in your OpenCode config, or install it globally:
+
+```sh
+opencode plugin add 'github:sxflynn/opencode-doom-loop#main'
+```
 
 ## Install locally
 
@@ -50,23 +58,25 @@ npm test
 npm run test:fixtures
 ```
 
-Each fixture is plain text from reasoning displayed by OpenCode for local Qwen. The files preserve the wording visible in the screenshots. The replay supplies its own chunk boundaries because the screenshots didn't capture the original provider chunks or token IDs.
+The Qwen fixtures preserve the reasoning text visible in OpenCode screenshots. The suite labels scripted text and synthetic lead-ins separately. All replays supply their own stream chunk boundaries because the screenshots didn't capture provider chunks or token IDs.
 
 | Fixture | What it's testing | Current result |
 | --- | --- | --- |
 | [Repeated deliberation](test/fixtures/reasoning/repeated-deliberation.txt) | The model repeats the same sentence, sometimes followed by an extra clause. | Interrupts |
 | [Late deliberation](test/fixtures/reasoning/catalog.json) | The same real excerpt follows a 33,961-character synthetic lead-in. | Interrupts |
 | [Progress summary](test/fixtures/reasoning/progress-summary.txt) | The model starts listing concrete findings and a blocker. | Completes |
-| [Alternating deliberation](test/fixtures/reasoning/alternating-deliberation.txt) | Two versions of the same stalled plan alternate. | Known gap |
-| [Rephrased tool plan](test/fixtures/reasoning/rephrased-tool-plan.txt) | The model repeatedly announces a tool call and changes the surrounding wording. | Known gap |
+| [Alternating deliberation](test/fixtures/reasoning/alternating-deliberation.txt) | Two versions of the same stalled plan alternate. | Interrupts |
+| [Rephrased tool plan](test/fixtures/reasoning/rephrased-tool-plan.txt) | The model repeatedly announces a tool call and changes the surrounding wording. | Interrupts |
+| [Late rephrased tool plan](test/fixtures/reasoning/catalog.json) | The same captured tool-plan loop follows a 51,531-character synthetic lead-in. | Interrupts |
+| [Repeated status with progress](test/fixtures/reasoning/repeated-status-with-progress.txt) | A scripted status sentence repeats while the findings keep changing. | Completes |
 
-The output shows the expected result and where each of three chunk sizes interrupted or completed. Known gaps are labeled in the regular suite. Run with `STRICT_REASONING_FIXTURES=1 npm run test:fixtures` to count them as failures against the desired behavior. To replay one fixture:
+The output shows each expected result, where three different chunk sizes interrupted or completed, and which detector matched. Any mismatch fails the suite. To replay one fixture:
 
 ```sh
 node --test --test-name-pattern=late-deliberation test/reasoning-fixtures.test.ts
 ```
 
-To add a capture, save the reasoning text under `test/fixtures/reasoning/` and add its expected result and a short sample to the [catalog](test/fixtures/reasoning/catalog.json). Mark an expected interruption with `knownGap` when the detector currently misses it.
+To add a capture, save the reasoning text under `test/fixtures/reasoning/` and add its expected result and a short sample to the [catalog](test/fixtures/reasoning/catalog.json).
 
 ### Run OpenCode integration tests
 
@@ -76,7 +86,7 @@ The integration tests also require OpenCode 2 on your PATH. Set `OPENCODE_TEST_B
 npm run test:integration
 ```
 
-The tests launch real OpenCode against a local [aimock](https://github.com/CopilotKit/aimock) server with an isolated config and temporary project. They check normal completion with the plugin disabled, cancellation of both reasoning and answer streams, one successful recovery carrying the original prompt and recovery note, and a second loop that stops without a third request. Two tests also replay the captured Qwen progress summary and the late-deliberation fixture. Compaction tests verify that a successful checkpoint reaches the continuation request and a failed summary leaves the session stopped. The tests verify client-initiated disconnects in aimock’s request journal and check OpenCode’s session API. Failed tests print the path to the OpenCode log. The simulator uses scripted SSE chunks and requires no model or API key.
+The tests launch real OpenCode against a local [aimock](https://github.com/CopilotKit/aimock) server with an isolated config and temporary project. They check normal completion with the plugin disabled, cancellation of both reasoning and answer streams, one successful recovery carrying the original prompt and recovery note, and a second loop that stops without a third request. Three tests also replay captured Qwen text, covering the progress summary and both late-stream loops. Compaction tests verify that a successful checkpoint reaches the continuation request and a failed summary leaves the session stopped. The tests verify client-initiated disconnects in aimock’s request journal and check OpenCode’s session API. Failed tests print the path to the OpenCode log. The simulator uses scripted SSE chunks and requires no model or API key.
 
 ### Run the simulator manually
 

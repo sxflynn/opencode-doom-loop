@@ -1,4 +1,4 @@
-import { scanDelta, type DetectorOptions } from "./detector.ts"
+import { createSentencePairDetector, scanDelta, type DetectorOptions } from "./detector.ts"
 import { createRecovery, type RecoveryPrompt } from "./recovery.ts"
 
 const maxMessages = 500
@@ -13,12 +13,17 @@ type Delta = {
 }
 
 export type Loop = Pick<Delta, "sessionID" | "channel"> & {
-  length: number
+  match: { kind: "periodic"; length: number } | { kind: "sentence-pair" }
   prompt: RecoveryPrompt | undefined
 }
 
 type Message = { sessionID: string; prompt: RecoveryPrompt | undefined; stopped: boolean }
-type Stream = { sessionID: string; messageKey: string; tail: string }
+type Stream = {
+  sessionID: string
+  messageKey: string
+  tail: string
+  scanSentences?: ReturnType<typeof createSentencePairDetector>
+}
 
 export function createLoopMonitor(options: DetectorOptions) {
   const recovery = createRecovery()
@@ -62,17 +67,25 @@ export function createLoopMonitor(options: DetectorOptions) {
       if (message.stopped) return
 
       const streamKey = JSON.stringify([sessionID, messageID, channel, ordinal])
-      const match = scanDelta(streams.get(streamKey)?.tail ?? "", text, options)
+      const stream = streams.get(streamKey) ?? {
+        sessionID, messageKey, tail: "",
+        scanSentences: channel === "reasoning" ? createSentencePairDetector(options) : undefined,
+      }
+      const { length, tail } = scanDelta(stream.tail, text, options)
+      const match: Loop["match"] | undefined = length
+        ? { kind: "periodic", length }
+        : stream.scanSentences?.(text) ? { kind: "sentence-pair" } : undefined
       streams.delete(streamKey)
-      if (!match.length) {
-        streams.set(streamKey, { sessionID, messageKey, tail: match.tail })
+      if (!match) {
+        stream.tail = tail
+        streams.set(streamKey, stream)
         if (streams.size > maxStreams) streams.delete(streams.keys().next().value!)
         return
       }
 
       message.stopped = true
       forgetStreams(messageKey)
-      return { sessionID, channel, length: match.length, prompt: message.prompt }
+      return { sessionID, channel, match, prompt: message.prompt }
     },
 
     canResume({ sessionID, prompt }: Loop) {

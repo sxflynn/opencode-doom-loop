@@ -54,3 +54,55 @@ export function scanDelta(previous: string, delta: string, options: DetectorOpti
   const keep = Math.min(options.window, options.maxUnit * options.repeats) - 1
   return { length: 0, tail: text.slice(-keep) }
 }
+
+type Sentence = { text: string; start: number }
+
+function looksLikeProse(text: string, options: DetectorOptions) {
+  return text.length >= options.minUnit && text.length <= options.maxUnit &&
+    /^\p{L}/u.test(text) && (text.match(/\p{L}+/gu)?.length ?? 0) >= 3
+}
+
+export function createSentencePairDetector(options: DetectorOptions) {
+  const pairs = new Map<string, number[]>()
+  let position = 0
+  let sentence: Sentence = { text: "", start: 0 }
+  let previous: Sentence | undefined
+
+  function append(text: string) {
+    sentence.text = (sentence.text + text).replace(/\s+/g, " ").trimStart().slice(0, options.maxUnit + 2)
+  }
+
+  function finishSentence(end: number) {
+    const current = { ...sentence, text: sentence.text.trimEnd() }
+    sentence = { text: "", start: end }
+    // Empty fragments from blank lines and consecutive punctuation don't break a pair.
+    if (!current.text) return false
+    const first = previous
+    previous = looksLikeProse(current.text, options) ? current : undefined
+    if (!first || !previous || first.text === current.text) return false
+
+    const earliest = end - options.window
+    for (const [pair, starts] of pairs) {
+      while (starts.length && starts[0] < earliest) starts.shift()
+      if (!starts.length) pairs.delete(pair)
+    }
+
+    const key = JSON.stringify([first.text, current.text])
+    const starts = pairs.get(key) ?? []
+    if (first.start >= earliest) starts.push(first.start)
+    pairs.set(key, starts)
+    return starts.length >= options.repeats
+  }
+
+  return (delta: string) => {
+    let offset = 0
+    for (const { index } of delta.matchAll(/[.!?。！？\r\n]/gu)) {
+      append(delta.slice(offset, index))
+      offset = index + 1
+      if (finishSentence(position + offset)) return true
+    }
+    append(delta.slice(offset))
+    position += delta.length
+    return false
+  }
+}

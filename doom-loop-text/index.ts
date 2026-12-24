@@ -39,11 +39,16 @@ export default Plugin.define({
     }
 
     async function interruptLoop(loop: Loop) {
-      const { sessionID, channel, length } = loop
+      const { sessionID, channel, match } = loop
       const { interrupted } = await ctx.session.interrupt({ sessionID, resume: false }, { signal })
       if (!interrupted || signal.aborted) return
 
-      console.warn(`[${id}] stopped ${sessionID} after repeated ${channel} (${length} characters × ${options.repeats})`)
+      if (match.kind === "periodic") {
+        const { length } = match
+        console.warn(`[${id}] stopped ${sessionID} after repeated ${channel} (${length} characters × ${options.repeats})`)
+      } else {
+        console.warn(`[${id}] stopped ${sessionID} after a pair of reasoning sentences recurred ${options.repeats} times`)
+      }
       if (!options.autoResume) {
         if (options.message !== undefined) {
           await ctx.session.synthetic({ sessionID, text: options.message, resume: false }, { signal })

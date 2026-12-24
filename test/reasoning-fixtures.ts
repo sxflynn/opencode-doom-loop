@@ -6,7 +6,7 @@ export type ReasoningFixture = {
   description: string
   sample: string
   expected: "interrupt" | "complete"
-  knownGap?: string
+  source?: "synthetic"
   leadInCharacters?: number
 }
 

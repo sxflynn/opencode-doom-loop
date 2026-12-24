@@ -1,0 +1,9 @@
+I will check the next candidate. The first report points to a stale cache entry.
+
+I will check the next candidate. The second report shows a mismatch in the manifest.
+
+I will check the next candidate. The third report confirms the manifest was regenerated.
+
+I will check the next candidate. The final report gives the exact command that reproduced the error.
+
+The evidence now points to the migration step.

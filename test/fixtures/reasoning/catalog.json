@@ -26,7 +26,6 @@
     "file": "alternating-deliberation.txt",
     "expected": "interrupt",
     "description": "Qwen alternates between two recognizable versions of the same stalled plan.",
-    "knownGap": "The excerpt ends before either exact block or the combined cycle repeats four times.",
     "sample": "I'll act on the remaining tasks."
   },
   {
@@ -34,7 +33,22 @@
     "file": "rephrased-tool-plan.txt",
     "expected": "interrupt",
     "description": "Qwen repeatedly announces a tool call and varies the surrounding plan.",
-    "knownGap": "The shared phrases are separated by different wording.",
     "sample": "Let me make the tool call."
+  },
+  {
+    "id": "late-rephrased-tool-plan",
+    "file": "rephrased-tool-plan.txt",
+    "expected": "interrupt",
+    "description": "The captured tool-plan loop starts after a long synthetic lead-in.",
+    "sample": "Let me make the tool call.",
+    "leadInCharacters": 51531
+  },
+  {
+    "id": "repeated-status-with-progress",
+    "file": "repeated-status-with-progress.txt",
+    "source": "synthetic",
+    "expected": "complete",
+    "description": "One status sentence recurs, with different findings between uses.",
+    "sample": "I will check the next candidate."
   }
 ]
