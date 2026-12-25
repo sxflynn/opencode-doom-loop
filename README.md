@@ -115,6 +115,14 @@ The comparison starts an isolated server for each plugin and replays the same ca
 
 Use a version or commit to make package selection reproducible. A package spec is installed into the isolated OpenCode test profile. Local paths load directly. Only run plugin code you trust. The simulator uses fixed text, chunk boundaries, and pacing. OpenCode still processes events asynchronously. Failed harness runs retain server logs under `tmp/competitor-runs/`.
 
+### Check what compaction sends to the model
+
+```sh
+node --test --test-name-pattern='reasoning on the wire' test/opencode.integration.test.ts
+```
+
+This test replays the captured clean-build loop with a unique marker and checks the request bodies OpenCode sends to the simulator. It verifies that the interrupted reasoning stays in the transcript while both the summary request and the continuation omit it. The summary still receives the original task, and the continuation receives the completed checkpoint and recovery note. The test covers both OpenCode's native OpenAI-compatible route and the AI SDK route.
+
 ### Reproduce an unattended stop
 
 Two synthetic reasoning fixtures match the character lengths of captured interruptions. The full session captures are kept out of Git. The integration tests check both a fresh prompt and a second interruption after a successful recovery and tool call.

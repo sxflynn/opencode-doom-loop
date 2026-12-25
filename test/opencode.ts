@@ -13,6 +13,7 @@ const model = { providerID: "simulator", id: "loop" }
 
 type TestOptions = {
   providerURL: string
+  providerPackage?: string
   plugin?: Record<string, unknown>
   packageTarget?: string
 }
@@ -40,7 +41,7 @@ export async function waitFor<T>(description: string, signal: AbortSignal, check
   throw new Error(`Timed out waiting for ${description}`)
 }
 
-export async function launchOpenCode(t: TestContext, { providerURL, plugin, packageTarget }: TestOptions) {
+export async function launchOpenCode(t: TestContext, { providerURL, providerPackage = "@opencode/ai/providers/openai-compatible", plugin, packageTarget }: TestOptions) {
   const root = await mkdtemp(join(tmpdir(), "doom-loop-check-"))
   const project = join(root, "project")
   const log = join(root, "server.log")
@@ -74,7 +75,7 @@ export async function launchOpenCode(t: TestContext, { providerURL, plugin, pack
     model: `${model.providerID}/${model.id}`,
     providers: {
       [model.providerID]: {
-        package: "@opencode/ai/providers/openai-compatible",
+        package: providerPackage,
         settings: { baseURL: providerURL, apiKey: "fake" },
         models: { [model.id]: { name: "Deterministic loop", limit: { context: 32768, output: 4096 } } },
       },

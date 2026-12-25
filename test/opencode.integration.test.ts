@@ -275,3 +275,53 @@ test("unattended recovery: repeated loops after tool progress and without interv
   assert.deepEqual(continuations.map(({ id }) => id), recoveryIDs.map((id) => `msg_doom_loop_recovery_${id}`))
   app.markPassed()
 })
+
+for (const providerPackage of ["@opencode/ai/providers/openai-compatible", "aisdk:@ai-sdk/openai-compatible"]) {
+  test(`reasoning on the wire during recovery (${providerPackage})`, { timeout: 40_000 }, async (t) => {
+    const fixture = getReasoningFixture("repeated-clean-build-plan")
+    const marker = "DOOM_LOOP_REASONING_WIRE_MARKER_73F9"
+    const latePhrase = "But to be thorough, let me do a clean build."
+    const reasoning = `${marker}\n\n${fixtureText(fixture)}`
+    const simulator = await startSimulator({
+      channel: "reasoning",
+      compaction: "success",
+      holdAfterLoop: true,
+      deltas: splitIntoDeltas(reasoning, 256),
+      latencyMs: 12,
+    })
+    t.after(() => simulator.close())
+    const app = await launchOpenCode(t, {
+      providerURL: simulator.baseURL,
+      providerPackage,
+      plugin: { autoResume: true, compactBeforeResume: true, message: customNote },
+    })
+    const session = await app.createSession()
+    await session.prompt(prompt)
+    await waitFor("the recovered answer", t.signal, async () => {
+      return (await session.messages()).some(({ type, time, content }) =>
+        type === "assistant" && time?.completed && content?.some(({ text }) => text === recovered)
+      ) || undefined
+    })
+
+    const requests = simulator.requests()
+    assert.deepEqual(requests.map(({ response }) => response.interruptReason ?? "completed"),
+      ["client aborted", "completed", "completed"])
+    const messages = await session.messages()
+    const interrupted = messages.find(({ error }) => error?.type === "aborted")
+    const storedReasoning = interrupted?.content?.find(({ type }) => type === "reasoning")?.text ?? ""
+    assert.ok(storedReasoning.includes(marker), "OpenCode stored the marker in the interrupted reasoning")
+    assert.ok(storedReasoning.includes(latePhrase), "OpenCode stored reasoning near the interruption")
+    assert.ok(messages.some(({ type, status }) => type === "compaction" && status === "completed"))
+    const summaryRequest = JSON.stringify(requests[1].body)
+    const continuationRequest = JSON.stringify(requests[2].body)
+    assert.ok(summaryRequest.includes(prompt), "The summary request contains the original task")
+    assert.ok(continuationRequest.includes(JSON.stringify(compacted).slice(1, -1)), "The continuation reads the checkpoint")
+    assert.ok(continuationRequest.includes(customNote), "The continuation reads the recovery note")
+    for (const phrase of [marker, latePhrase]) {
+      assert.ok(!summaryRequest.includes(phrase), "The summary request omits the interrupted reasoning")
+      assert.ok(!continuationRequest.includes(phrase), "The continuation request omits the interrupted reasoning")
+    }
+    t.diagnostic("Interrupted reasoning was stored in the transcript and omitted from both provider requests.")
+    app.markPassed()
+  })
+}
