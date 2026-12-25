@@ -23,9 +23,9 @@ export default Plugin.define({
     const { signal } = controller
     const compactions = new Map<string, PendingCompaction>()
 
-    async function compactForRecovery(sessionID: string, promptID: string) {
+    async function compactForRecovery(sessionID: string, recoveryID: string) {
       if (compactions.has(sessionID)) return false
-      const inputID = `msg_doom_loop_compaction_${promptID}`
+      const inputID = `msg_doom_loop_compaction_${recoveryID}`
       const { promise, resolve } = Promise.withResolvers<boolean>()
       // Register before admission so a fast compaction cannot finish before we start listening.
       compactions.set(sessionID, { inputID, started: false, finish: resolve })
@@ -61,14 +61,16 @@ export default Plugin.define({
       // The interrupt can return while the previous execution is still draining.
       await ctx.session.wait({ sessionID }, { signal })
       if (signal.aborted) return
-      const promptID = monitor.reserveRecovery(loop)
-      if (!promptID) {
+      const recovery = monitor.reserveRecovery(loop, options.compactBeforeResume)
+      if (!recovery) {
         console.warn(`[${id}] left ${sessionID} stopped (no eligible recovery)`)
         return
       }
 
+      const { promptID, attempt } = recovery
+      const recoveryID = attempt === 1 ? promptID : `${promptID}_${attempt}`
       if (options.compactBeforeResume) {
-        if (!await compactForRecovery(sessionID, promptID)) {
+        if (!await compactForRecovery(sessionID, recoveryID)) {
           if (!signal.aborted) console.warn(`[${id}] skipped automatic continuation in ${sessionID} (compaction did not complete)`)
           return
         }
@@ -79,13 +81,13 @@ export default Plugin.define({
 
       await ctx.session.synthetic({
         sessionID,
-        id: `msg_doom_loop_recovery_${promptID}`,
+        id: `msg_doom_loop_recovery_${recoveryID}`,
         text: options.message ?? recoveryMessage,
         metadata: { source: id, promptID },
         delivery: "steer",
         resume: true,
       }, { signal })
-      console.warn(`[${id}] queued one recovery for ${sessionID}`)
+      console.warn(`[${id}] queued recovery ${attempt} for ${sessionID}`)
     }
 
     async function watch() {

@@ -95,8 +95,10 @@ export function createLoopMonitor(options: DetectorOptions) {
       return !!prompt && recovery.canResume(sessionID, prompt)
     },
 
-    reserveRecovery({ sessionID, prompt }: Loop): string | undefined {
-      if (prompt && recovery.reserve(sessionID, prompt)) return prompt.promptID
+    reserveRecovery({ sessionID, prompt }: Loop, allowRepeatedRecovery = false) {
+      if (prompt && recovery.reserve(sessionID, prompt, allowRepeatedRecovery)) {
+        return { promptID: prompt.promptID, attempt: prompt.attempts }
+      }
     },
   }
 }

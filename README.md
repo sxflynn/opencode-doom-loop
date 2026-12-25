@@ -2,7 +2,7 @@
 
 The detector interrupts a turn after four consecutive copies of a text fragment. It checks streamed answer text and reasoning separately, normalizes whitespace, and looks for fragments of 20–400 characters in the latest 4,000 characters. In reasoning, it also interrupts when the same pair of adjacent prose sentences recurs four times within that window, even if the text between pairs changes. Already displayed output stays in the conversation.
 
-Set `autoResume: true` in the plugin entry to recover once per newly delivered user prompt. When the detector successfully interrupts, it adds a continuation note and takes one more attempt on the same task. The note asks the assistant to build on the progress already made, take the next step that advances the task, or briefly report completion or a blocker. A second detected loop stops the session. Normal completion, manual stops, provider errors, and goal-generated messages do not grant another retry. A newer queued user prompt takes precedence. After a server reload, recovery is available once a new user prompt is delivered.
+Set `autoResume: true` in the plugin entry to recover after an interruption. With compaction disabled, the plugin recovers once per newly delivered user prompt. When the detector successfully interrupts, it adds a continuation note and takes one more attempt on the same task. The note asks the assistant to build on the progress already made, take the next step that advances the task, or briefly report completion or a blocker. Without compaction, a second detected loop stops the session. Normal completion, manual stops, provider errors, and goal-generated messages do not grant another retry. A newer queued user prompt takes precedence. After a server reload, recovery is available once a new user prompt is delivered.
 
 ## Install from GitHub
 
@@ -39,7 +39,7 @@ Add both settings to the plugin entry's `options` to run OpenCode's built-in com
 }
 ```
 
-The plugin interrupts the stream, waits for it to stop, requests a checkpoint, and sends the continuation note after OpenCode finishes the summary. The retry reads the checkpoint and the recent conversation OpenCode keeps. If compaction fails or is cancelled, the plugin skips the automatic continuation. The once-per-prompt limit still applies.
+The plugin interrupts the stream, waits for it to stop, requests a checkpoint, and sends the continuation note after OpenCode finishes the summary. The retry reads the checkpoint and the recent conversation OpenCode keeps. If compaction fails or is cancelled, the plugin skips the automatic continuation. With compaction enabled, every detected loop can trigger another checkpoint and continuation on the same user prompt, even when no tools ran between loops.
 
 Compaction on recovery is off by default. Enabling it adds a summary request on each eligible recovery, regardless of the session's size. The summarizer can still read a long transcript, so the biggest reduction is in the following request. OpenCode uses its configured compaction model and retention settings. [OpenCode compaction](https://opencode.ai/docs/compaction/)
 
@@ -71,6 +71,7 @@ The Qwen fixtures preserve the reasoning text visible in OpenCode screenshots. T
 | [Repeated status with progress](test/fixtures/reasoning/repeated-status-with-progress.txt) | A scripted status sentence repeats while the findings keep changing. | Completes |
 | [Rephrased diagnosis plan](test/fixtures/reasoning/rephrased-diagnosis-plan.txt) | Two joined excerpts show Qwen repeatedly promising to write a diagnosis and start the fix. | Interrupts |
 | [Output-budget deliberation](test/synthetic-reasoning.ts) | Generated 137,661-character turn that revisits the same decisions without acting. | Interrupts |
+| [Repeated clean-build plan](test/fixtures/reasoning/repeated-clean-build-plan.txt) | Exact live reasoning from a loop that triggered a checkpoint and continuation. | Interrupts |
 
 The output shows each expected result, where three different chunk sizes interrupted or completed, and which detector matched. To replay one fixture:
 
@@ -113,6 +114,14 @@ npm run test:competitors -- /absolute/path/to/another-plugin
 The comparison starts an isolated server for each plugin and replays the same captured and scripted reasoning fixtures plus an answer-text loop. It prints the expected outcome, each plugin's pass or fail, and any recovery it observes. A candidate mismatch exits nonzero after displaying the whole comparison. The Doom Loop baseline enables automatic continuation. The candidate uses its defaults unless you pass `--options`. The suite reports recovery separately from detection. This command stays outside `npm test` and the regular integration suite.
 
 Use a version or commit to make package selection reproducible. A package spec is installed into the isolated OpenCode test profile. Local paths load directly. Only run plugin code you trust. The simulator uses fixed text, chunk boundaries, and pacing. OpenCode still processes events asynchronously. Failed harness runs retain server logs under `tmp/competitor-runs/`.
+
+### Reproduce an unattended stop
+
+Two synthetic reasoning fixtures match the character lengths of captured interruptions. The full session captures are kept out of Git. The integration tests check both a fresh prompt and a second interruption after a successful recovery and tool call.
+
+The fresh-prompt case represents the loop before the later manual stop. Replay a local capture in that case by setting `UNATTENDED_REASONING_CAPTURE` to its plain-text file and passing `--test-name-pattern='unattended recovery: a fresh prompt'` to the Node test runner.
+
+The repeated-loop case verifies three checkpoints and continuations on one prompt. It covers a loop after a successful tool call and another loop before any tool runs.
 
 ### Run the simulator manually
 

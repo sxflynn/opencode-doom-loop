@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { test, type TestContext } from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
 import { isChatCompletionBody } from "@copilotkit/aimock"
@@ -214,3 +215,63 @@ for (const compaction of ["success", "failure"] as const) {
     },
   )
 }
+
+test("unattended recovery: a fresh prompt compacts and continues", { timeout: 40_000 }, async (t) => {
+  const fixture = getReasoningFixture("unattended-fresh-prompt")
+  const capture = process.env.UNATTENDED_REASONING_CAPTURE
+  const reasoning = capture ? readFileSync(capture, "utf8") : fixtureText(fixture)
+  const simulator = await startSimulator({
+    compaction: "success",
+    holdAfterLoop: true,
+    deltas: splitIntoDeltas(reasoning, 256),
+    latencyMs: 8,
+  })
+  t.after(() => simulator.close())
+  const app = await launchOpenCode(t, {
+    providerURL: simulator.baseURL,
+    plugin: { autoResume: true, compactBeforeResume: true },
+  })
+  const session = await app.createSession()
+  const user = await session.prompt(prompt)
+  await waitFor("the continuation to succeed", t.signal, async () =>
+    simulator.requests().length === 3 && (await session.info()).outcome === "succeeded" || undefined)
+  assert.deepEqual(simulator.requests().map(({ response }) => response.interruptReason ?? "completed"),
+    ["client aborted", "completed", "completed"])
+  const messages = await session.messages()
+  assert.ok(messages.some(({ id, type, status }) =>
+    type === "compaction" && status === "completed" && id === `msg_doom_loop_compaction_${user.id}`))
+  assert.ok(messages.some(({ type, id }) => type === "synthetic" && id === `msg_doom_loop_recovery_${user.id}`))
+  app.markPassed()
+})
+
+test("unattended recovery: repeated loops after tool progress and without intervening tools", { timeout: 40_000 }, async (t) => {
+  const fixture = getReasoningFixture("unattended-after-recovery")
+  const simulator = await startSimulator({
+    compaction: "success",
+    afterCompaction: "loop-after-tool",
+    holdAfterLoop: true,
+    deltas: splitIntoDeltas(fixtureText(fixture), 256),
+    latencyMs: 8,
+  })
+  t.after(() => simulator.close())
+  const app = await launchOpenCode(t, {
+    providerURL: simulator.baseURL,
+    plugin: { autoResume: true, compactBeforeResume: true },
+  })
+  const session = await app.createSession()
+  const user = await session.prompt(prompt)
+  await waitFor("three checkpoints and a successful final continuation", t.signal, async () =>
+    simulator.requests().length === 8 && (await session.info()).outcome === "succeeded" || undefined)
+  assert.deepEqual(simulator.requests().map(({ response }) => response.interruptReason ?? "completed"),
+    ["client aborted", "completed", "completed", "client aborted", "completed", "client aborted", "completed", "completed"])
+
+  const messages = await session.messages()
+  const checkpoints = messages.filter(({ type, status }) => type === "compaction" && status === "completed")
+  const continuations = messages.filter(({ type, id }) => type === "synthetic" && id.startsWith("msg_doom_loop_recovery_"))
+  assert.ok(messages.some(({ content }) => content?.some((part) =>
+    part.type === "tool" && part.state?.status === "completed")), "The first continuation completed a tool call")
+  const recoveryIDs = [user.id, `${user.id}_2`, `${user.id}_3`]
+  assert.deepEqual(checkpoints.map(({ id }) => id), recoveryIDs.map((id) => `msg_doom_loop_compaction_${id}`))
+  assert.deepEqual(continuations.map(({ id }) => id), recoveryIDs.map((id) => `msg_doom_loop_recovery_${id}`))
+  app.markPassed()
+})

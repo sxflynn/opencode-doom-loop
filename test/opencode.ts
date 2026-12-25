@@ -23,7 +23,7 @@ export type Message = {
   time?: { completed?: number }
   finish?: string
   error?: { type?: string }
-  content?: { type: string; text?: string }[]
+  content?: { type: string; text?: string; state?: { status?: string } }[]
   text?: string
   status?: string
   summary?: string

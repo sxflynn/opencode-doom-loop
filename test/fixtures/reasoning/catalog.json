@@ -65,5 +65,30 @@
     "expected": "interrupt",
     "description": "Generated surrogate for a real 32,000-output-token turn that kept revisiting the same options without acting. Uses the captured character length and authored wording.",
     "sample": "On pass 1, I am weighing whether to"
+  },
+  {
+    "id": "unattended-after-recovery",
+    "generator": "long-deliberation",
+    "source": "synthetic",
+    "length": 32220,
+    "expected": "interrupt",
+    "description": "Synthetic replay sized to the captured loop after an earlier compaction and continuation on the same user prompt.",
+    "sample": "On pass 1, I am weighing whether to"
+  },
+  {
+    "id": "unattended-fresh-prompt",
+    "generator": "long-deliberation",
+    "source": "synthetic",
+    "length": 25946,
+    "expected": "interrupt",
+    "description": "Synthetic replay sized to the later interruption on a fresh user prompt. The live session recorded neither a compaction checkpoint nor a continuation.",
+    "sample": "On pass 1, I am weighing whether to"
+  },
+  {
+    "id": "repeated-clean-build-plan",
+    "file": "repeated-clean-build-plan.txt",
+    "expected": "interrupt",
+    "description": "Exact saved Qwen reasoning from a live stop that was followed by a Doom Loop checkpoint and continuation. The model keeps reconsidering whether to run a clean build.",
+    "sample": "But a clean build takes time"
   }
 ]

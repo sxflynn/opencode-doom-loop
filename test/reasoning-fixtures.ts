@@ -8,6 +8,7 @@ export type ReasoningFixture = ({ file: string; generator?: never } | { file?: n
   expected: "interrupt" | "complete"
   source?: "synthetic"
   leadInCharacters?: number
+  length?: number
 }
 
 const fixtureDirectory = new URL("./fixtures/reasoning/", import.meta.url)
@@ -22,7 +23,7 @@ export function getReasoningFixture(id: string): ReasoningFixture {
 }
 
 export function fixtureText(fixture: ReasoningFixture): string {
-  if (fixture.generator === "long-deliberation") return longDeliberation()
+  if (fixture.generator === "long-deliberation") return longDeliberation(fixture.length)
   const captured = readFileSync(new URL(fixture.file, fixtureDirectory), "utf8").trimEnd()
   if (!fixture.leadInCharacters) return captured
 

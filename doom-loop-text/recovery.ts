@@ -1,7 +1,7 @@
 export const recoveryMessage =
   "[doom-loop] Continue the user's original task from the progress already made. Your last response was interrupted after it repeated itself. Take the next concrete step that advances the task. If the task is complete or you're blocked, briefly report the result or blocker and stop."
 
-export type RecoveryPrompt = { promptID: string; retried: boolean }
+export type RecoveryPrompt = { promptID: string; attempts: number }
 type State = { pending: Set<string>; task?: RecoveryPrompt }
 
 const maxSessions = 500
@@ -30,7 +30,7 @@ export function createRecovery() {
     },
     deliver(sessionID: string, promptID: string) {
       const state = sessions.get(sessionID)
-      if (state?.pending.delete(promptID)) state.task = { promptID, retried: false }
+      if (state?.pending.delete(promptID)) state.task = { promptID, attempts: 0 }
     },
     cancel(sessionID: string, promptID: string) {
       sessions.get(sessionID)?.pending.delete(promptID)
@@ -42,9 +42,9 @@ export function createRecovery() {
       return sessions.get(sessionID)?.task
     },
     canResume,
-    reserve(sessionID: string, task: RecoveryPrompt | undefined) {
-      if (!task || task.retried || !canResume(sessionID, task)) return false
-      task.retried = true
+    reserve(sessionID: string, task: RecoveryPrompt | undefined, allowRepeatedRecovery = false) {
+      if (!task || !canResume(sessionID, task) || (!allowRepeatedRecovery && task.attempts > 0)) return false
+      task.attempts++
       return true
     },
   }

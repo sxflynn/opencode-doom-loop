@@ -22,6 +22,7 @@ type SimulatorOptions = {
   channel?: Channel
   recover?: boolean
   compaction?: "success" | "failure"
+  afterCompaction?: "loop-after-tool"
   holdAfterLoop?: boolean
   port?: number
   deltas?: readonly string[]
@@ -42,6 +43,7 @@ export async function startSimulator({
   channel = "reasoning_content",
   recover = false,
   compaction,
+  afterCompaction,
   holdAfterLoop = false,
   port = 0,
   deltas,
@@ -76,6 +78,15 @@ export async function startSimulator({
         status: 400,
         error: { message: "Simulator rejected the compaction request", type: "invalid_request_error" },
       })
+    }
+    if (afterCompaction === "loop-after-tool") {
+      mock.on({ ...match, sequenceIndex: 2 }, {
+        toolCalls: [{ name: "read", arguments: JSON.stringify({ path: "opencode.json" }) }],
+      })
+      mock.on({ ...match, sequenceIndex: 3 }, loop, timing)
+      mock.on({ ...match, sequenceIndex: 4 }, { content: compacted })
+      mock.on({ ...match, sequenceIndex: 5 }, loop, timing)
+      mock.on({ ...match, sequenceIndex: 6 }, { content: compacted })
     }
     mock.on(match, { content: recovered })
   } else {
