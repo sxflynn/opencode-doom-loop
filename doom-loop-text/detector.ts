@@ -106,3 +106,46 @@ export function createSentencePairDetector(options: DetectorOptions) {
     return false
   }
 }
+
+const blockSize = 8_000
+const longWindow = 3 * blockSize
+
+export function createRecurringSentenceDetector() {
+  const occurrences = new Map<string, number[]>()
+  let position = 0
+  let fragment = ""
+
+  function finish(end: number) {
+    const sentence = fragment.length > longWindow ? "" : fragment.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").trim().replace(/\s+/g, " ")
+    fragment = ""
+    if (sentence.split(" ").length < 4) return false
+
+    const offsets = occurrences.get(sentence) ?? []
+    offsets.push(end)
+    occurrences.set(sentence, offsets)
+    let repeated = 0
+    for (const [key, positions] of occurrences) {
+      while (positions.length && positions[0] <= end - longWindow) positions.shift()
+      if (!positions.length) occurrences.delete(key)
+      if (positions.length < 4) continue
+      const blocks = new Set(positions.map((offset) => Math.floor(offset / blockSize)))
+      if (blocks.size >= 3 && ++repeated >= 3) return true
+    }
+    return false
+  }
+
+  return (delta: string): number | undefined => {
+    for (const { 0: part, index } of delta.matchAll(/[^.!?\n]+|[.!?\n]/gu)) {
+      if (part === "\n") {
+        fragment = ""
+      } else if (part === "." || part === "!" || part === "?") {
+        const end = position + index + 1
+        if (finish(end)) return end
+      } else {
+        // A sentence longer than the window cannot supply useful repeat evidence.
+        fragment = (fragment + part).slice(0, longWindow + 1)
+      }
+    }
+    position += delta.length
+  }
+}

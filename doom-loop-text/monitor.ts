@@ -1,4 +1,4 @@
-import { createSentencePairDetector, scanDelta, type DetectorOptions } from "./detector.ts"
+import { createRecurringSentenceDetector, createSentencePairDetector, scanDelta, type DetectorOptions } from "./detector.ts"
 import { createRecovery, type RecoveryPrompt } from "./recovery.ts"
 
 const maxMessages = 500
@@ -13,7 +13,7 @@ type Delta = {
 }
 
 export type Loop = Pick<Delta, "sessionID" | "channel"> & {
-  match: { kind: "periodic"; length: number } | { kind: "sentence-pair" }
+  match: { kind: "periodic"; length: number } | { kind: "sentence-pair" | "recurring-sentences" }
   prompt: RecoveryPrompt | undefined
 }
 
@@ -23,6 +23,7 @@ type Stream = {
   messageKey: string
   tail: string
   scanSentences?: ReturnType<typeof createSentencePairDetector>
+  scanLongRange?: ReturnType<typeof createRecurringSentenceDetector>
 }
 
 export function createLoopMonitor(options: DetectorOptions) {
@@ -70,11 +71,13 @@ export function createLoopMonitor(options: DetectorOptions) {
       const stream = streams.get(streamKey) ?? {
         sessionID, messageKey, tail: "",
         scanSentences: channel === "reasoning" ? createSentencePairDetector(options) : undefined,
+        scanLongRange: channel === "reasoning" ? createRecurringSentenceDetector() : undefined,
       }
       const { length, tail } = scanDelta(stream.tail, text, options)
       const match: Loop["match"] | undefined = length
         ? { kind: "periodic", length }
-        : stream.scanSentences?.(text) ? { kind: "sentence-pair" } : undefined
+        : stream.scanSentences?.(text) ? { kind: "sentence-pair" }
+          : stream.scanLongRange?.(text) ? { kind: "recurring-sentences" } : undefined
       streams.delete(streamKey)
       if (!match) {
         stream.tail = tail

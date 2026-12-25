@@ -69,14 +69,28 @@ The Qwen fixtures preserve the reasoning text visible in OpenCode screenshots. T
 | [Rephrased tool plan](test/fixtures/reasoning/rephrased-tool-plan.txt) | The model repeatedly announces a tool call and changes the surrounding wording. | Interrupts |
 | [Late rephrased tool plan](test/fixtures/reasoning/catalog.json) | The same captured tool-plan loop follows a 51,531-character synthetic lead-in. | Interrupts |
 | [Repeated status with progress](test/fixtures/reasoning/repeated-status-with-progress.txt) | A scripted status sentence repeats while the findings keep changing. | Completes |
+| [Rephrased diagnosis plan](test/fixtures/reasoning/rephrased-diagnosis-plan.txt) | Two joined excerpts show Qwen repeatedly promising to write a diagnosis and start the fix. | Interrupts |
+| [Output-budget deliberation](test/synthetic-reasoning.ts) | Generated 137,661-character turn that revisits the same decisions without acting. | Interrupts |
 
-The output shows each expected result, where three different chunk sizes interrupted or completed, and which detector matched. Any mismatch fails the suite. To replay one fixture:
+The output shows each expected result, where three different chunk sizes interrupted or completed, and which detector matched. To replay one fixture:
 
 ```sh
 node --test --test-name-pattern=late-deliberation test/reasoning-fixtures.test.ts
 ```
 
 To add a capture, save the reasoning text under `test/fixtures/reasoning/` and add its expected result and a short sample to the [catalog](test/fixtures/reasoning/catalog.json).
+
+### Detect long-range reasoning loops
+
+The plugin checks streamed reasoning for multiple recurring sentences even when the surrounding wording changes. The rule requires repeat evidence and has no time or output-length cutoff.
+
+### Compare long-range sentence recurrence
+
+```sh
+npm run experiment:recurring-sentences
+```
+
+The experiment shows what the earlier rules detect and what the long-range rule adds. The long-range rule finds three distinct sentences recurring at least four times each, across at least three 8,000-character blocks of the latest 24,000 characters. It reports the character offset reached by either detector. Pass a plain-text local capture after `--` to include it as an expected interruption. The comparison is separate from the regular tests and uses the same long-range detector as the plugin.
 
 ### Run OpenCode integration tests
 

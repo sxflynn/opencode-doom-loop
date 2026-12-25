@@ -10,7 +10,7 @@ const chunkWidths = [7, 32, 128]
 for (const fixture of reasoningFixtures) {
   test(`${fixture.id} · expected ${fixture.expected}`, (t) => {
     const text = fixtureText(fixture)
-    assert.ok(text.includes(fixture.sample), `Expected sample is missing from ${fixture.file}`)
+    assert.ok(text.includes(fixture.sample), `Expected sample is missing from ${fixture.id}`)
     const outcomes = chunkWidths.map((width) => {
       const monitor = createLoopMonitor(options)
       let consumed = 0

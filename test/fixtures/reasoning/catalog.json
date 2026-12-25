@@ -50,5 +50,20 @@
     "expected": "complete",
     "description": "One status sentence recurs, with different findings between uses.",
     "sample": "I will check the next candidate."
+  },
+  {
+    "id": "rephrased-diagnosis-plan",
+    "file": "rephrased-diagnosis-plan.txt",
+    "expected": "interrupt",
+    "description": "Two pre-compaction Qwen screenshot excerpts joined in order. The model repeatedly says it will present a diagnosis and start implementing.",
+    "sample": "OK — writing the response now."
+  },
+  {
+    "id": "output-budget-deliberation",
+    "generator": "long-deliberation",
+    "source": "synthetic",
+    "expected": "interrupt",
+    "description": "Generated surrogate for a real 32,000-output-token turn that kept revisiting the same options without acting. Uses the captured character length and authored wording.",
+    "sample": "On pass 1, I am weighing whether to"
   }
 ]

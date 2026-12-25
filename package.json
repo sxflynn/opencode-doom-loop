@@ -20,6 +20,7 @@
     "test:integration": "node --test test/opencode.integration.test.ts",
     "test:competitors": "node test/competitors.ts",
     "simulate": "node test/simulator.ts",
+    "experiment:recurring-sentences": "node test/recurring-sentences.ts",
     "test:fixtures": "node --test test/reasoning-fixtures.test.ts"
   },
   "devDependencies": {

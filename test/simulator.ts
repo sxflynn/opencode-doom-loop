@@ -106,10 +106,10 @@ async function serveFromCommandLine(values: {
   const port = Number(values.port)
   if (!/^\d+$/.test(values.port) || port > 65535) throw new Error("--port must be between 0 and 65535")
   const fixture = values.fixture ? getReasoningFixture(values.fixture) : undefined
-  const deltas = fixture ? splitIntoDeltas(fixtureText(fixture), fixture.leadInCharacters ? 128 : 24) : undefined
+  const deltas = fixture ? splitIntoDeltas(fixtureText(fixture), fixture.generator ? 256 : fixture.leadInCharacters ? 128 : 24) : undefined
   const simulator = await startSimulator({
     channel, port, recover: values.recover, compaction: values.compact ? "success" : undefined, deltas,
-    latencyMs: fixture?.leadInCharacters ? 12 : undefined,
+    latencyMs: fixture?.generator ? 8 : fixture?.leadInCharacters ? 12 : undefined,
   })
   console.log(`Simulator listening at ${simulator.baseURL} (model: loop)`)
   if (fixture) console.log(`Fixture: ${fixture.id} · expected ${fixture.expected}`)

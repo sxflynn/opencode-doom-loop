@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs"
+import { longDeliberation } from "./synthetic-reasoning.ts"
 
-export type ReasoningFixture = {
+export type ReasoningFixture = ({ file: string; generator?: never } | { file?: never; generator: "long-deliberation" }) & {
   id: string
-  file: string
   description: string
   sample: string
   expected: "interrupt" | "complete"
@@ -22,6 +22,7 @@ export function getReasoningFixture(id: string): ReasoningFixture {
 }
 
 export function fixtureText(fixture: ReasoningFixture): string {
+  if (fixture.generator === "long-deliberation") return longDeliberation()
   const captured = readFileSync(new URL(fixture.file, fixtureDirectory), "utf8").trimEnd()
   if (!fixture.leadInCharacters) return captured
 

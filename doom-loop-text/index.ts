@@ -46,8 +46,10 @@ export default Plugin.define({
       if (match.kind === "periodic") {
         const { length } = match
         console.warn(`[${id}] stopped ${sessionID} after repeated ${channel} (${length} characters x ${options.repeats})`)
-      } else {
+      } else if (match.kind === "sentence-pair") {
         console.warn(`[${id}] stopped ${sessionID} after a pair of reasoning sentences recurred ${options.repeats} times`)
+      } else {
+        console.warn(`[${id}] stopped ${sessionID} after multiple reasoning sentences recurred across the stream`)
       }
       if (!options.autoResume) {
         if (options.message !== undefined) {

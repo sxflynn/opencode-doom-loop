@@ -68,6 +68,13 @@ const scenarios: Scenario[] = [
     outcome: "interrupted",
   },
   {
+    name: "interrupts the generated output-budget reasoning loop by default",
+    fixture: getReasoningFixture("output-budget-deliberation"),
+    plugin: {},
+    requests: ["disconnected"],
+    outcome: "interrupted",
+  },
+  {
     name: "Qwen fixture: lets the progress summary finish with the plugin active",
     fixture: getReasoningFixture("progress-summary"),
     plugin: {},
@@ -83,8 +90,8 @@ async function verify(t: TestContext, scenario: Scenario) {
     channel,
     recover: answer === recovered,
     holdAfterLoop: requests[0] === "disconnected",
-    deltas: fixture ? splitIntoDeltas(fixtureText(fixture), fixture.leadInCharacters ? 128 : 24) : undefined,
-    latencyMs: fixture?.leadInCharacters ? 12 : undefined,
+    deltas: fixture ? splitIntoDeltas(fixtureText(fixture), fixture.generator ? 256 : fixture.leadInCharacters ? 128 : 24) : undefined,
+    latencyMs: fixture?.generator ? 8 : fixture?.leadInCharacters ? 12 : undefined,
   })
   t.after(() => simulator.close())
 
