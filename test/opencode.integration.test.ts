@@ -439,3 +439,30 @@ for (const { tokens, compact } of [{ tokens: 8192, compact: false }, { tokens: 1
     app.markPassed()
   })
 }
+
+test("recovers an edited user prompt after a committed revert", { timeout: 40_000 }, async (t) => {
+  const simulator = await startSimulator({ recover: true, holdAfterLoop: true, seedUsage: 1000 })
+  t.after(() => simulator.close())
+  const app = await launchOpenCode(t, {
+    providerURL: simulator.baseURL,
+    automaticCompaction: false,
+    plugin: { autoResume: true },
+  })
+  const session = await app.createSession()
+  const original = await session.prompt("Original prompt to be replaced.")
+  await waitFor("first prompt to finish", t.signal, async () =>
+    (await session.info()).outcome === "succeeded" || undefined)
+  const abandoned = await session.prompt("Abandoned queued prompt.", { resume: false, delivery: "queue" })
+  assert.ok((await session.inbox()).some(({ id }) => id === abandoned.id), "The abandoned prompt is queued")
+  await session.stageRevert(original.id)
+  await session.commitRevert()
+  assert.deepEqual(await session.inbox(), [], "The revert clears the abandoned input")
+  const edited = await session.prompt("Edited prompt; resume this task if interrupted.")
+  await waitFor("edited prompt to recover", t.signal, async () =>
+    simulator.requests().length === 3 && (await session.info()).outcome === "succeeded" || undefined)
+  const messages = await session.messages()
+  assert.ok(messages.some(({ type, id }) => type === "synthetic" && id === `msg_doom_loop_recovery_${edited.id}`))
+  assert.ok(!messages.some(({ id }) => id === original.id))
+  assert.equal(simulator.requests()[1].response.interrupted, true)
+  app.markPassed()
+})

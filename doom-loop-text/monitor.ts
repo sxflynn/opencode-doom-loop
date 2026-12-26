@@ -41,6 +41,11 @@ export function createLoopMonitor(options: DetectorOptions) {
     enqueue: recovery.enqueue,
     deliver: recovery.deliver,
     cancel: recovery.cancel,
+    currentPrompt: recovery.current,
+    reconcileDelivered: recovery.reconcileDelivered,
+    recoveryBlockReason({ sessionID, prompt }: Loop, allowRepeatedRecovery = false) {
+      return recovery.blockedReason(sessionID, prompt, allowRepeatedRecovery)
+    },
 
     remove(sessionID: string) {
       recovery.remove(sessionID)

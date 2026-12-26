@@ -46,9 +46,30 @@ export default Plugin.define({
       measured?: number
     }>()
     const goals = ctx.rpc(goalRPC)
+    // A committed revert can remove pending input without individual inbox cancellation events.
+    const reverted = new Map<string, object>()
 
     const nudges = new Map<string, { source: typeof id | "goal"; key: string }>()
-    await ctx.session.hook("context", (event) => {
+    await ctx.session.hook("context", async (event) => {
+      const revision = reverted.get(event.sessionID)
+      if (revision) {
+        const before = monitor.currentPrompt(event.sessionID)
+        try {
+          const messages = await ctx.session.context({ sessionID: event.sessionID }, { signal })
+          const latest = messages.findLast((message) => message.type === "user" ||
+            (options.compactBeforeResume && message.type === "synthetic" &&
+              message.metadata?.source === "goal" && typeof message.metadata.goalID === "string"))
+          // A delivered prompt in the active context is authoritative. Do not overwrite
+          // a newer delivery or another revert that arrived during the lookup.
+          if (latest && reverted.get(event.sessionID) === revision &&
+              monitor.currentPrompt(event.sessionID) === before) {
+            monitor.reconcileDelivered(event.sessionID, latest.id)
+            reverted.delete(event.sessionID)
+          }
+        } catch (error) {
+          if (!signal.aborted) console.warn(`[${id}] could not reconcile prompt after revert in ${event.sessionID}`, error)
+        }
+      }
       const nudge = nudges.get(event.sessionID)
       if (!nudge) return
       const latest = event.messages.findLast((message) => message.role === "user")
@@ -142,7 +163,7 @@ export default Plugin.define({
       if (signal.aborted) return
       const recovery = monitor.reserveRecovery(loop, options.compactBeforeResume)
       if (!recovery) {
-        console.warn(`[${id}] left ${sessionID} stopped (no eligible recovery)`)
+        console.warn(`[${id}] left ${sessionID} stopped (no eligible recovery: ${monitor.recoveryBlockReason(loop, options.compactBeforeResume) ?? "unknown"})`)
         return
       }
 
@@ -201,6 +222,7 @@ export default Plugin.define({
           "session.compaction.failed",
           "session.execution.interrupted",
           "session.deleted",
+          "session.revert.committed",
         ],
         signal,
       })
@@ -259,7 +281,16 @@ export default Plugin.define({
             nudges.delete(data.sessionID)
             if (compaction?.started) compaction.finish(false)
             break
+          case "session.revert.committed":
+            monitor.remove(data.sessionID)
+            usage.delete(data.sessionID)
+            nudges.delete(data.sessionID)
+            reverted.delete(data.sessionID)
+            reverted.set(data.sessionID, {})
+            if (reverted.size > 500) reverted.delete(reverted.keys().next().value!)
+            break
           case "session.deleted":
+            reverted.delete(data.sessionID)
             usage.delete(data.sessionID)
             nudges.delete(data.sessionID)
             monitor.remove(data.sessionID)
@@ -289,6 +320,7 @@ export default Plugin.define({
     function stop() {
       controller.abort()
       nudges.clear()
+      reverted.clear()
       usage.clear()
       for (const compaction of compactions.values()) compaction.finish(false)
     }

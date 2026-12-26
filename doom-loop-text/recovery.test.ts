@@ -42,3 +42,28 @@ test("sessions and deleted state are independent", () => {
   assert.equal(recovery.reserve("first", deletedTask), false)
   assert.equal(recovery.reserve("second", recovery.current("second")), true)
 })
+
+test("a reverted branch can rebind its delivered prompt without reviving stale recovery", () => {
+  const recovery = createRecovery()
+  recovery.enqueue("session", "old")
+  recovery.deliver("session", "old")
+  const old = recovery.current("session")
+  recovery.enqueue("session", "abandoned")
+  assert.equal(recovery.blockedReason("session", old), "newer user or goal input is pending")
+  recovery.remove("session")
+  assert.equal(recovery.blockedReason("session", old), "tracked prompt was replaced or cleared")
+  assert.equal(recovery.blockedReason("session", undefined), "no tracked delivered prompt")
+
+  recovery.reconcileDelivered("session", "edited")
+  const edited = recovery.current("session")
+  recovery.enqueue("session", "edited") // A delayed enqueue must not make a delivered prompt pending again.
+  recovery.deliver("session", "edited")
+  assert.equal(recovery.current("session"), edited)
+  recovery.enqueue("session", "newer")
+  recovery.reconcileDelivered("session", "edited")
+  assert.equal(recovery.reserve("session", edited, true), false)
+  recovery.deliver("session", "newer")
+  assert.equal(recovery.reserve("session", edited, true), false)
+  assert.equal(recovery.reserve("session", recovery.current("session")), true)
+  assert.equal(recovery.blockedReason("session", recovery.current("session")), "recovery already used for this prompt")
+})
