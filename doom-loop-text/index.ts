@@ -1,12 +1,29 @@
 // Adapted from the doom-loop-text example by opencodejr[bot] in bronger's OpenCode issue #65603.
 // https://github.com/anomalyco/opencode/issues/65603#issuecomment-7083789563
 
-import { Plugin } from "@opencode/plugin"
+import { Plugin, Rpc } from "@opencode/plugin"
 import { readOptions } from "./detector.ts"
 import { createLoopMonitor, type Loop } from "./monitor.ts"
 import { recoveryMessage } from "./recovery.ts"
 
 const id = "doom-loop-text"
+
+const goalRPC = Rpc.define({
+  id: "opencode.goal",
+  methods: {
+    get: {
+      input: { type: "object", properties: { sessionID: { type: "string" } }, required: ["sessionID"] },
+      output: {},
+    },
+  },
+  events: {},
+})
+
+function goalState(value: unknown) {
+  if (!value || typeof value !== "object" || !("id" in value) || typeof value.id !== "string" ||
+      !("status" in value) || typeof value.status !== "string") return
+  return { id: value.id, status: value.status, reason: "reason" in value ? value.reason : undefined }
+}
 
 type PendingCompaction = {
   inputID: string
@@ -22,6 +39,16 @@ export default Plugin.define({
     const controller = new AbortController()
     const { signal } = controller
     const compactions = new Map<string, PendingCompaction>()
+    const goals = ctx.rpc(goalRPC)
+
+    async function readGoal(sessionID: string) {
+      try {
+        return goalState(await goals.get({ sessionID }, { signal }))
+      } catch {
+        // Servers can run without the built-in goal plugin.
+        return undefined
+      }
+    }
 
     async function compactForRecovery(sessionID: string, recoveryID: string) {
       if (compactions.has(sessionID)) return false
@@ -40,6 +67,10 @@ export default Plugin.define({
 
     async function interruptLoop(loop: Loop) {
       const { sessionID, channel, match } = loop
+      const goalBefore = options.autoResume && options.compactBeforeResume
+        ? await readGoal(sessionID)
+        : undefined
+      if (signal.aborted) return
       const { interrupted } = await ctx.session.interrupt({ sessionID, resume: false }, { signal })
       if (!interrupted || signal.aborted) return
 
@@ -79,6 +110,18 @@ export default Plugin.define({
         if (signal.aborted || !monitor.canResume(loop)) return
       }
 
+      if (goalBefore?.status === "active") {
+        const current = await readGoal(sessionID)
+        if (signal.aborted || !monitor.canResume(loop) || current?.id !== goalBefore.id) return
+        if (current.status === "paused" && current.reason === "Stopped by the user") {
+          // The native resume command preserves the goal ID and starts its own continuation.
+          await ctx.session.command({ sessionID, name: "goal", text: "resume" }, { signal })
+          console.warn(`[${id}] resumed the active goal for ${sessionID} after compaction`)
+          return
+        }
+        if (current.status !== "active") return
+      }
+
       await ctx.session.synthetic({
         sessionID,
         id: `msg_doom_loop_recovery_${recoveryID}`,
@@ -111,7 +154,11 @@ export default Plugin.define({
         const compaction = compactions.get(data.sessionID)
         switch (type) {
           case "session.inbox.enqueued":
-            if (data.item.type === "user") monitor.enqueue(data.sessionID, data.inboxID)
+            if (data.item.type === "user" ||
+                (options.compactBeforeResume && data.item.type === "synthetic" &&
+                 data.item.payload.metadata?.source === "goal" && typeof data.item.payload.metadata.goalID === "string")) {
+              monitor.enqueue(data.sessionID, data.inboxID)
+            }
             break
           case "session.inbox.delivered":
             monitor.deliver(data.sessionID, data.inboxID)

@@ -24,6 +24,7 @@ type SimulatorOptions = {
   compaction?: "success" | "failure"
   afterCompaction?: "loop-after-tool"
   holdAfterLoop?: boolean
+  holdRecovery?: boolean
   port?: number
   deltas?: readonly string[]
   latencyMs?: number
@@ -45,6 +46,7 @@ export async function startSimulator({
   compaction,
   afterCompaction,
   holdAfterLoop = false,
+  holdRecovery = false,
   port = 0,
   deltas,
   latencyMs = 35,
@@ -88,7 +90,12 @@ export async function startSimulator({
       mock.on({ ...match, sequenceIndex: 5 }, loop, timing)
       mock.on({ ...match, sequenceIndex: 6 }, { content: compacted })
     }
-    mock.on(match, { content: recovered })
+    if (holdRecovery) {
+      mock.on(match, { raw: { wire: "openai-chat", events: [frame({ content: recovered }), frame({}, "stop")] } },
+        { hold: { afterFrames: 1 } })
+    } else {
+      mock.on(match, { content: recovered })
+    }
   } else {
     mock.on(match, loop, timing)
   }

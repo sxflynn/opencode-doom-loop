@@ -325,3 +325,62 @@ for (const providerPackage of ["@opencode/ai/providers/openai-compatible", "aisd
     app.markPassed()
   })
 }
+
+test("restores the same active OpenCode goal after forced compaction", { timeout: 40_000 }, async (t) => {
+  const simulator = await startSimulator({ compaction: "success", holdAfterLoop: true, holdRecovery: true })
+  t.after(() => simulator.close())
+  const app = await launchOpenCode(t, {
+    providerURL: simulator.baseURL,
+    plugin: { autoResume: true, compactBeforeResume: true },
+  })
+  const session = await app.createSession()
+  const objective = "Verify the deterministic recovery checkpoint."
+  await session.goalCommand(objective)
+  const before = await session.goal()
+  assert.equal(before?.status, "active")
+  assert.equal(before.objective, objective)
+  await waitFor("the goal's first provider stream to be interrupted", t.signal, async () =>
+    simulator.requests()[0]?.response.interruptReason === "client aborted" || undefined)
+  try {
+    await waitFor("compaction and the original goal to resume", t.signal, async () =>
+      simulator.requests().length >= 3 && (await session.goal())?.status === "active" || undefined)
+  } catch (error) {
+    const current = await session.goal()
+    assert.equal(current?.status, "active", `The original goal must resume. OpenCode reported: ${current?.reason}`)
+    throw error
+  }
+  const after = await session.goal()
+  assert.equal(after?.id, before.id)
+  assert.equal(after?.objective, objective)
+  assert.equal(after?.status, "active")
+  const messages = await session.messages()
+  assert.ok(messages.some(({ type, status }) => type === "compaction" && status === "completed"))
+  const continuation = JSON.stringify(simulator.requests()[2].body)
+  assert.ok(continuation.includes(objective), "The resumed request still carries the original goal")
+  assert.ok(continuation.includes(JSON.stringify(compacted).slice(1, -1)), "The resumed request reads the checkpoint")
+  app.markPassed()
+})
+
+test("leaves an OpenCode goal paused after a manual stop", { timeout: 40_000 }, async (t) => {
+  const simulator = await startSimulator({
+    deltas: ["Inspecting the current state before choosing the next step."],
+    holdAfterLoop: true,
+  })
+  t.after(() => simulator.close())
+  const app = await launchOpenCode(t, {
+    providerURL: simulator.baseURL,
+    plugin: { autoResume: true, compactBeforeResume: true },
+  })
+  const session = await app.createSession()
+  await session.goalCommand("Verify a manual stop leaves the goal paused.")
+  await waitFor("the active goal request", t.signal, async () =>
+    simulator.requests().length === 1 && (await session.goal())?.status === "active" || undefined)
+  await session.interrupt()
+  await waitFor("the manually paused goal", t.signal, async () =>
+    (await session.goal())?.status === "paused" || undefined)
+  await delay(quietPeriodMs, undefined, { signal: t.signal })
+  assert.equal((await session.goal())?.status, "paused")
+  assert.deepEqual(simulator.requests().map(({ response }) => response.interruptReason), ["client aborted"])
+  assert.ok(!(await session.messages()).some(({ type }) => type === "compaction"))
+  app.markPassed()
+})

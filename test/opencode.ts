@@ -134,8 +134,8 @@ export async function launchOpenCode(t: TestContext, { providerURL, providerPack
     })
     if (!response.ok) throw new Error(`${path} returned ${response.status}: ${await response.text()}`)
     if (response.status === 204) return undefined as T
-    const result = await response.json() as { data: T }
-    return result.data
+    const result = await response.json() as { data: T; output?: T }
+    return path.startsWith("/api/rpc/") ? result.output as T : result.data
   }
 
   return {
@@ -148,6 +148,11 @@ export async function launchOpenCode(t: TestContext, { providerURL, providerPack
       })
       const path = `/api/session/${session.id}`
       return {
+        interrupt: () => request<void>(`${path}/interrupt`, { resume: false }),
+        goalCommand: (text: string) => request<void>(`${path}/command`, { name: "goal", text }),
+        goal: () => request<{ id: string; objective: string; status: string; reason?: string } | null>(
+          "/api/rpc/opencode.goal/get", { input: { sessionID: session.id } },
+        ),
         prompt: (text: string) => request<Message>(`${path}/prompt`, { text }),
         messages: () => request<Message[]>(`${path}/message?order=asc&limit=100`),
         wait: () => request<void>(`/api/experimental/session/${session.id}/wait`, {}),

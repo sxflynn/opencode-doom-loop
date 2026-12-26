@@ -2,7 +2,7 @@
 
 The detector interrupts a turn after four consecutive copies of a text fragment. It checks streamed answer text and reasoning separately, normalizes whitespace, and looks for fragments of 20–400 characters in the latest 4,000 characters. In reasoning, it also interrupts when the same pair of adjacent prose sentences recurs four times within that window, even if the text between pairs changes. Already displayed output stays in the conversation.
 
-Set `autoResume: true` in the plugin entry to recover after an interruption. With compaction disabled, the plugin recovers once per newly delivered user prompt. When the detector successfully interrupts, it adds a continuation note and takes one more attempt on the same task. The note asks the assistant to build on the progress already made, take the next step that advances the task, or briefly report completion or a blocker. Without compaction, a second detected loop stops the session. Normal completion, manual stops, provider errors, and goal-generated messages do not grant another retry. A newer queued user prompt takes precedence. After a server reload, recovery is available once a new user prompt is delivered.
+Set `autoResume: true` in the plugin entry to recover after an interruption. With compaction disabled, the plugin recovers once per newly delivered user prompt. When the detector successfully interrupts, it adds a continuation note and takes one more attempt on the same task. The note asks the assistant to build on the progress already made, take the next step that advances the task, or briefly report completion or a blocker. Without compaction, a second detected loop stops the session. Normal completion, manual stops, and provider errors do not trigger recovery. Goal-generated turns can recover when forced compaction is enabled. A newer queued user prompt takes precedence. After a server reload, recovery is available once a new user prompt is delivered.
 
 ## Install from GitHub
 
@@ -80,6 +80,8 @@ node --test --test-name-pattern=late-deliberation test/reasoning-fixtures.test.t
 ```
 
 To add a capture, save the reasoning text under `test/fixtures/reasoning/` and add its expected result and a short sample to the [catalog](test/fixtures/reasoning/catalog.json).
+
+If Doom Loop interrupted an active OpenCode goal, a successful forced compaction resumes that same goal through OpenCode’s native goal command. The goal continuation takes the place of the usual recovery note. A goal that was already paused, or was replaced during compaction, is left alone.
 
 ### Detect long-range reasoning loops
 
