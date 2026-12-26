@@ -90,5 +90,19 @@
     "expected": "interrupt",
     "description": "Exact saved Qwen reasoning from a live stop that was followed by a Doom Loop checkpoint and continuation. The model keeps reconsidering whether to run a clean build.",
     "sample": "But a clean build takes time"
+  },
+  {
+    "id": "repeated-subagent-probe-plan",
+    "file": "repeated-subagent-probe-plan.txt",
+    "expected": "interrupt",
+    "description": "Issue #15 capture. Qwen repeatedly decides to launch a subagent and run a probe, then reopens the same decision. URLs and an absolute home path were redacted.",
+    "sample": "Let me do both in the same block."
+  },
+  {
+    "id": "repeated-audio-probe-handoff",
+    "file": "repeated-audio-probe-handoff.txt",
+    "expected": "interrupt",
+    "description": "Issue #15 capture. Qwen starts with a concrete audio-probe finding and then repeatedly promises a subagent handoff without making a tool call.",
+    "sample": "Let me write the prompt."
   }
 ]

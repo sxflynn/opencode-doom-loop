@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { test, type TestContext } from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
 import { isChatCompletionBody } from "@copilotkit/aimock"
+import { recoveryMessage } from "../doom-loop-text/recovery.ts"
 import { launchOpenCode, waitFor } from "./opencode.ts"
 import { fixtureText, getReasoningFixture, splitIntoDeltas, type ReasoningFixture } from "./reasoning-fixtures.ts"
 import { compacted, finished, recovered, sentence, startSimulator } from "./simulator.ts"
@@ -10,6 +11,8 @@ import { compacted, finished, recovered, sentence, startSimulator } from "./simu
 const prompt = "Doom-loop integration test. Please respond."
 const customNote = "Continue the assigned task. Try the next useful action."
 const quietPeriodMs = 500
+const qwen = { providerID: "ollama", id: "qwen4:35b-a3b-nvfp4-256k" }
+const ollamaPackage = "aisdk:@ai-sdk/openai-compatible"
 
 type Scenario = {
   name: string
@@ -247,6 +250,7 @@ test("unattended recovery: a fresh prompt compacts and continues", { timeout: 40
 test("unattended recovery: repeated loops after tool progress and without intervening tools", { timeout: 40_000 }, async (t) => {
   const fixture = getReasoningFixture("unattended-after-recovery")
   const simulator = await startSimulator({
+    modelID: qwen.id,
     compaction: "success",
     afterCompaction: "loop-after-tool",
     holdAfterLoop: true,
@@ -256,6 +260,8 @@ test("unattended recovery: repeated loops after tool progress and without interv
   t.after(() => simulator.close())
   const app = await launchOpenCode(t, {
     providerURL: simulator.baseURL,
+    providerPackage: ollamaPackage,
+    model: qwen,
     plugin: { autoResume: true, compactBeforeResume: true },
   })
   const session = await app.createSession()
@@ -274,6 +280,9 @@ test("unattended recovery: repeated loops after tool progress and without interv
   assert.deepEqual(checkpoints.map(({ id }) => id), recoveryIDs.map((id) => `msg_doom_loop_compaction_${id}`))
   assert.deepEqual(continuations.map(({ id }) => id), recoveryIDs.map((id) => `msg_doom_loop_recovery_${id}`))
   app.markPassed()
+  assert.deepEqual(simulator.requests().map(({ body }) => (body as { reasoning_effort?: string }).reasoning_effort),
+    [undefined, undefined, "low", undefined, undefined, "low", undefined, "low"])
+  assert.ok(JSON.stringify(simulator.requests()[2].body).includes(recoveryMessage))
 })
 
 for (const providerPackage of ["@opencode/ai/providers/openai-compatible", "aisdk:@ai-sdk/openai-compatible"]) {
@@ -327,10 +336,12 @@ for (const providerPackage of ["@opencode/ai/providers/openai-compatible", "aisd
 }
 
 test("restores the same active OpenCode goal after forced compaction", { timeout: 40_000 }, async (t) => {
-  const simulator = await startSimulator({ compaction: "success", holdAfterLoop: true, holdRecovery: true })
+  const simulator = await startSimulator({ modelID: qwen.id, compaction: "success", holdAfterLoop: true, holdRecovery: true })
   t.after(() => simulator.close())
   const app = await launchOpenCode(t, {
     providerURL: simulator.baseURL,
+    providerPackage: ollamaPackage,
+    model: qwen,
     plugin: { autoResume: true, compactBeforeResume: true },
   })
   const session = await app.createSession()
@@ -359,6 +370,9 @@ test("restores the same active OpenCode goal after forced compaction", { timeout
   assert.ok(continuation.includes(objective), "The resumed request still carries the original goal")
   assert.ok(continuation.includes(JSON.stringify(compacted).slice(1, -1)), "The resumed request reads the checkpoint")
   app.markPassed()
+  assert.ok(continuation.includes(recoveryMessage), "An active goal gets the same first-step nudge")
+  assert.deepEqual(simulator.requests().map(({ body }) => (body as { reasoning_effort?: string }).reasoning_effort),
+    [undefined, undefined, "low"])
 })
 
 test("leaves an OpenCode goal paused after a manual stop", { timeout: 40_000 }, async (t) => {

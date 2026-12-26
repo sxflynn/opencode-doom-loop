@@ -20,6 +20,7 @@ const repetitions = 20
 type Channel = "reasoning_content" | "reasoning" | "content"
 type SimulatorOptions = {
   channel?: Channel
+  modelID?: string
   recover?: boolean
   compaction?: "success" | "failure"
   afterCompaction?: "loop-after-tool"
@@ -42,6 +43,7 @@ export function frame(delta: Record<string, string>, finishReason: "stop" | null
 
 export async function startSimulator({
   channel = "reasoning_content",
+  modelID = "loop",
   recover = false,
   compaction,
   afterCompaction,
@@ -52,7 +54,7 @@ export async function startSimulator({
   latencyMs = 35,
 }: SimulatorOptions = {}) {
   const mock = new LLMock({ host: "127.0.0.1", port, strict: true })
-  const match = { model: "loop", endpoint: "chat" as const }
+  const match = { model: modelID, endpoint: "chat" as const }
   const stream = deltas ?? Array.from({ length: repetitions }, () => fragments).flat()
   const loop = {
     raw: {

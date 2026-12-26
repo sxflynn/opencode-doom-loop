@@ -33,13 +33,39 @@ type PendingCompaction = {
 
 export default Plugin.define({
   id,
-  setup(ctx) {
+  async setup(ctx) {
     const options = readOptions(ctx.options)
     const monitor = createLoopMonitor(options)
     const controller = new AbortController()
     const { signal } = controller
     const compactions = new Map<string, PendingCompaction>()
     const goals = ctx.rpc(goalRPC)
+
+    const nudges = new Map<string, { source: typeof id | "goal"; key: string }>()
+    await ctx.session.hook("context", (event) => {
+      const nudge = nudges.get(event.sessionID)
+      if (!nudge) return
+      const latest = event.messages.findLast((message) => message.role === "user")
+      const metadata = latest?.metadata
+      if (metadata?.source !== nudge.source ||
+          (nudge.source === "goal" ? metadata.goalID : metadata.recoveryID) !== nudge.key) return
+
+      nudges.delete(event.sessionID)
+      if (nudge.source === "goal") event.system.push({ type: "text", text: options.message ?? recoveryMessage })
+      if (event.model.providerID === "ollama" && /^qwen4(?=[-:/]|$)/i.test(event.model.id)) {
+        event.options.reasoningEffort = "low"
+      }
+    })
+
+    async function dispatchRecovery(sessionID: string, nudge: { source: typeof id | "goal"; key: string }, dispatch: () => Promise<unknown>) {
+      nudges.set(sessionID, nudge)
+      try {
+        await dispatch()
+      } catch (error) {
+        if (nudges.get(sessionID) === nudge) nudges.delete(sessionID)
+        throw error
+      }
+    }
 
     async function readGoal(sessionID: string) {
       try {
@@ -115,21 +141,22 @@ export default Plugin.define({
         if (signal.aborted || !monitor.canResume(loop) || current?.id !== goalBefore.id) return
         if (current.status === "paused" && current.reason === "Stopped by the user") {
           // The native resume command preserves the goal ID and starts its own continuation.
-          await ctx.session.command({ sessionID, name: "goal", text: "resume" }, { signal })
+          await dispatchRecovery(sessionID, { source: "goal", key: current.id }, () =>
+            ctx.session.command({ sessionID, name: "goal", text: "resume" }, { signal }))
           console.warn(`[${id}] resumed the active goal for ${sessionID} after compaction`)
           return
         }
         if (current.status !== "active") return
       }
 
-      await ctx.session.synthetic({
+      await dispatchRecovery(sessionID, { source: id, key: recoveryID }, () => ctx.session.synthetic({
         sessionID,
         id: `msg_doom_loop_recovery_${recoveryID}`,
         text: options.message ?? recoveryMessage,
-        metadata: { source: id, promptID },
+        metadata: { source: id, promptID, recoveryID },
         delivery: "steer",
         resume: true,
-      }, { signal })
+      }, { signal }))
       console.warn(`[${id}] queued recovery ${attempt} for ${sessionID}`)
     }
 
@@ -154,6 +181,7 @@ export default Plugin.define({
         const compaction = compactions.get(data.sessionID)
         switch (type) {
           case "session.inbox.enqueued":
+            if (data.item.type === "user") nudges.delete(data.sessionID)
             if (data.item.type === "user" ||
                 (options.compactBeforeResume && data.item.type === "synthetic" &&
                  data.item.payload.metadata?.source === "goal" && typeof data.item.payload.metadata.goalID === "string")) {
@@ -179,9 +207,11 @@ export default Plugin.define({
             }
             break
           case "session.execution.interrupted":
+            nudges.delete(data.sessionID)
             if (compaction?.started) compaction.finish(false)
             break
           case "session.deleted":
+            nudges.delete(data.sessionID)
             monitor.remove(data.sessionID)
             compaction?.finish(false)
             break
@@ -208,6 +238,7 @@ export default Plugin.define({
 
     function stop() {
       controller.abort()
+      nudges.clear()
       for (const compaction of compactions.values()) compaction.finish(false)
     }
 

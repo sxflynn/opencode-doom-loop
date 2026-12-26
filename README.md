@@ -72,6 +72,8 @@ The Qwen fixtures preserve the reasoning text visible in OpenCode screenshots. T
 | [Rephrased diagnosis plan](test/fixtures/reasoning/rephrased-diagnosis-plan.txt) | Two joined excerpts show Qwen repeatedly promising to write a diagnosis and start the fix. | Interrupts |
 | [Output-budget deliberation](test/synthetic-reasoning.ts) | Generated 137,661-character turn that revisits the same decisions without acting. | Interrupts |
 | [Repeated clean-build plan](test/fixtures/reasoning/repeated-clean-build-plan.txt) | Exact live reasoning from a loop that triggered a checkpoint and continuation. | Interrupts |
+| [Repeated subagent and probe plan](test/fixtures/reasoning/repeated-subagent-probe-plan.txt) | Qwen repeatedly decides to delegate research and launch a probe, then reconsiders. | Interrupts |
+| [Repeated audio-probe handoff](test/fixtures/reasoning/repeated-audio-probe-handoff.txt) | Useful probe analysis gives way to repeated plans to delegate the same work. | Interrupts |
 
 The output shows each expected result, where three different chunk sizes interrupted or completed, and which detector matched. To replay one fixture:
 
@@ -81,7 +83,11 @@ node --test --test-name-pattern=late-deliberation test/reasoning-fixtures.test.t
 
 To add a capture, save the reasoning text under `test/fixtures/reasoning/` and add its expected result and a short sample to the [catalog](test/fixtures/reasoning/catalog.json).
 
-If Doom Loop interrupted an active OpenCode goal, a successful forced compaction resumes that same goal through OpenCode’s native goal command. The goal continuation takes the place of the usual recovery note. A goal that was already paused, or was replaced during compaction, is left alone.
+If Doom Loop interrupted an active OpenCode goal, a successful forced compaction resumes that same goal through OpenCode’s native goal command. The native continuation starts the goal again and carries the recovery instruction for its first model request. A goal that was already paused, or was replaced during compaction, is left alone.
+
+### Nudge the first recovery request toward action
+
+The recovery instruction asks for one concrete next action, one targeted check if evidence is missing, or a brief report if the task is finished or blocked. An existing custom `message` still overrides the default instruction. When the selected model is Qwen4 under the `ollama` provider, the first primary request carrying the recovery instruction uses low reasoning effort. Compaction, goal review, and subsequent model steps keep their usual effort.
 
 ### Detect long-range reasoning loops
 

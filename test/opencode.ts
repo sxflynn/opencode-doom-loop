@@ -9,11 +9,12 @@ import { promisify } from "node:util"
 import { fileURLToPath } from "node:url"
 
 const checkout = fileURLToPath(new URL("../", import.meta.url))
-const model = { providerID: "simulator", id: "loop" }
+const defaultModel = { providerID: "simulator", id: "loop" }
 
 type TestOptions = {
   providerURL: string
   providerPackage?: string
+  model?: { providerID: string; id: string }
   plugin?: Record<string, unknown>
   packageTarget?: string
 }
@@ -41,7 +42,7 @@ export async function waitFor<T>(description: string, signal: AbortSignal, check
   throw new Error(`Timed out waiting for ${description}`)
 }
 
-export async function launchOpenCode(t: TestContext, { providerURL, providerPackage = "@opencode/ai/providers/openai-compatible", plugin, packageTarget }: TestOptions) {
+export async function launchOpenCode(t: TestContext, { providerURL, providerPackage = "@opencode/ai/providers/openai-compatible", plugin, packageTarget, model = defaultModel }: TestOptions) {
   const root = await mkdtemp(join(tmpdir(), "doom-loop-check-"))
   const project = join(root, "project")
   const log = join(root, "server.log")
