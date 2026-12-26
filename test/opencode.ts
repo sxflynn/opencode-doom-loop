@@ -14,6 +14,7 @@ const defaultModel = { providerID: "simulator", id: "loop" }
 type TestOptions = {
   providerURL: string
   providerPackage?: string
+  automaticCompaction?: boolean
   model?: { providerID: string; id: string }
   plugin?: Record<string, unknown>
   packageTarget?: string
@@ -42,7 +43,7 @@ export async function waitFor<T>(description: string, signal: AbortSignal, check
   throw new Error(`Timed out waiting for ${description}`)
 }
 
-export async function launchOpenCode(t: TestContext, { providerURL, providerPackage = "@opencode/ai/providers/openai-compatible", plugin, packageTarget, model = defaultModel }: TestOptions) {
+export async function launchOpenCode(t: TestContext, { providerURL, providerPackage = "@opencode/ai/providers/openai-compatible", plugin, packageTarget, model = defaultModel, automaticCompaction }: TestOptions) {
   const root = await mkdtemp(join(tmpdir(), "doom-loop-check-"))
   const project = join(root, "project")
   const log = join(root, "server.log")
@@ -82,6 +83,7 @@ export async function launchOpenCode(t: TestContext, { providerURL, providerPack
       },
     },
     plugins: remote ? [] : plugins,
+    compaction: automaticCompaction === undefined ? undefined : { auto: automaticCompaction },
   }))
 
   if (remote) {

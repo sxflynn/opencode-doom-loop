@@ -26,6 +26,7 @@ type SimulatorOptions = {
   afterCompaction?: "loop-after-tool"
   holdAfterLoop?: boolean
   holdRecovery?: boolean
+  seedUsage?: number
   port?: number
   deltas?: readonly string[]
   latencyMs?: number
@@ -49,6 +50,7 @@ export async function startSimulator({
   afterCompaction,
   holdAfterLoop = false,
   holdRecovery = false,
+  seedUsage,
   port = 0,
   deltas,
   latencyMs = 35,
@@ -74,9 +76,16 @@ export async function startSimulator({
   }
 
   if (compaction || recover) {
-    mock.on({ ...match, sequenceIndex: 0 }, loop, timing)
+    const firstLoop = seedUsage === undefined ? 0 : 1
+    if (seedUsage !== undefined) {
+      mock.on({ ...match, sequenceIndex: 0 }, {
+        content: finished,
+        usage: { prompt_tokens: seedUsage, completion_tokens: 1, total_tokens: seedUsage + 1 },
+      })
+    }
+    mock.on({ ...match, sequenceIndex: firstLoop }, loop, timing)
     if (compaction === "success") {
-      mock.on({ ...match, sequenceIndex: 1 }, { content: compacted })
+      mock.on({ ...match, sequenceIndex: firstLoop + 1 }, { content: compacted })
     } else if (compaction === "failure") {
       mock.on({ ...match, sequenceIndex: 1 }, {
         status: 400,
@@ -86,6 +95,7 @@ export async function startSimulator({
     if (afterCompaction === "loop-after-tool") {
       mock.on({ ...match, sequenceIndex: 2 }, {
         toolCalls: [{ name: "read", arguments: JSON.stringify({ path: "opencode.json" }) }],
+        usage: { prompt_tokens: 18_000, completion_tokens: 1, total_tokens: 18_001 },
       })
       mock.on({ ...match, sequenceIndex: 3 }, loop, timing)
       mock.on({ ...match, sequenceIndex: 4 }, { content: compacted })

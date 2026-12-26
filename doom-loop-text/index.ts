@@ -39,6 +39,12 @@ export default Plugin.define({
     const controller = new AbortController()
     const { signal } = controller
     const compactions = new Map<string, PendingCompaction>()
+    const usage = new Map<string, {
+      stepID: string
+      providerID: string
+      modelID: string
+      measured?: number
+    }>()
     const goals = ctx.rpc(goalRPC)
 
     const nudges = new Map<string, { source: typeof id | "goal"; key: string }>()
@@ -73,6 +79,22 @@ export default Plugin.define({
       } catch {
         // Servers can run without the built-in goal plugin.
         return undefined
+      }
+    }
+
+    async function shouldCompact(sessionID: string) {
+      if (!options.compactBeforeResume) return false
+      const last = usage.get(sessionID)
+      if (last?.measured === undefined) return true
+      try {
+        const { data: models } = await ctx.model.list({}, { signal })
+        const model = models.find((entry) => entry.providerID === last.providerID && entry.id === last.modelID)
+        const context = model?.limit?.context
+        const input = model?.limit?.input
+        const limit = context && input ? Math.min(context, input) : context || input
+        return !limit || last.measured >= limit / 2
+      } catch {
+        return true
       }
     }
 
@@ -126,7 +148,9 @@ export default Plugin.define({
 
       const { promptID, attempt } = recovery
       const recoveryID = attempt === 1 ? promptID : `${promptID}_${attempt}`
-      if (options.compactBeforeResume) {
+      const compact = await shouldCompact(sessionID)
+      if (signal.aborted || !monitor.canResume(loop)) return
+      if (compact) {
         if (!await compactForRecovery(sessionID, recoveryID)) {
           if (!signal.aborted) console.warn(`[${id}] skipped automatic continuation in ${sessionID} (compaction did not complete)`)
           return
@@ -134,6 +158,8 @@ export default Plugin.define({
         if (!monitor.canResume(loop)) return
         await ctx.session.wait({ sessionID }, { signal })
         if (signal.aborted || !monitor.canResume(loop)) return
+      } else if (options.compactBeforeResume) {
+        console.warn(`[${id}] resuming ${sessionID} without compaction (below 50% context)`)
       }
 
       if (goalBefore?.status === "active") {
@@ -143,7 +169,7 @@ export default Plugin.define({
           // The native resume command preserves the goal ID and starts its own continuation.
           await dispatchRecovery(sessionID, { source: "goal", key: current.id }, () =>
             ctx.session.command({ sessionID, name: "goal", text: "resume" }, { signal }))
-          console.warn(`[${id}] resumed the active goal for ${sessionID} after compaction`)
+          console.warn(`[${id}] resumed the active goal for ${sessionID}`)
           return
         }
         if (current.status !== "active") return
@@ -163,6 +189,8 @@ export default Plugin.define({
     async function watch() {
       const events = ctx.event.subscribe({
         types: [
+          "session.step.started",
+          "session.step.ended",
           "session.text.delta",
           "session.reasoning.delta",
           "session.inbox.enqueued",
@@ -180,6 +208,26 @@ export default Plugin.define({
         if (signal.aborted) break
         const compaction = compactions.get(data.sessionID)
         switch (type) {
+          case "session.step.started": {
+            const last = usage.get(data.sessionID)
+            const { providerID, id: modelID } = data.model
+            usage.delete(data.sessionID)
+            usage.set(data.sessionID, {
+              stepID: data.assistantMessageID, providerID, modelID,
+              measured: last?.providerID === providerID && last.modelID === modelID ? last.measured : undefined,
+            })
+            if (usage.size > 500) usage.delete(usage.keys().next().value!)
+            break
+          }
+          case "session.step.ended": {
+            const last = usage.get(data.sessionID)
+            const { input, output, cache } = data.tokens
+            const prompt = input + cache.read + cache.write
+            if (last?.stepID === data.assistantMessageID && data.finish !== "error" && prompt > 0) {
+              last.measured = prompt + output
+            }
+            break
+          }
           case "session.inbox.enqueued":
             if (data.item.type === "user") nudges.delete(data.sessionID)
             if (data.item.type === "user" ||
@@ -199,6 +247,7 @@ export default Plugin.define({
             if (compaction && data.reason === "manual") compaction.started = compaction.inputID === data.inputID
             break
           case "session.compaction.ended":
+            usage.delete(data.sessionID)
             if (data.reason === "manual" && compaction?.started) compaction.finish(true)
             break
           case "session.compaction.failed":
@@ -211,6 +260,7 @@ export default Plugin.define({
             if (compaction?.started) compaction.finish(false)
             break
           case "session.deleted":
+            usage.delete(data.sessionID)
             nudges.delete(data.sessionID)
             monitor.remove(data.sessionID)
             compaction?.finish(false)
@@ -239,6 +289,7 @@ export default Plugin.define({
     function stop() {
       controller.abort()
       nudges.clear()
+      usage.clear()
       for (const compaction of compactions.values()) compaction.finish(false)
     }
 

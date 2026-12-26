@@ -83,7 +83,9 @@ node --test --test-name-pattern=late-deliberation test/reasoning-fixtures.test.t
 
 To add a capture, save the reasoning text under `test/fixtures/reasoning/` and add its expected result and a short sample to the [catalog](test/fixtures/reasoning/catalog.json).
 
-If Doom Loop interrupted an active OpenCode goal, a successful forced compaction resumes that same goal through OpenCode’s native goal command. The native continuation starts the goal again and carries the recovery instruction for its first model request. A goal that was already paused, or was replaced during compaction, is left alone.
+Doom Loop requests a checkpoint when the last completed primary model step used at least **50%** of the selected model’s effective context window. Below that, recovery resumes directly. If a usable token measurement or model limit is unavailable, Doom Loop requests a checkpoint as a fallback. OpenCode’s own automatic compaction follows its normal policy.
+
+If Doom Loop interrupted an active OpenCode goal, recovery resumes that same goal through OpenCode’s native goal command, after a checkpoint when one is needed. The native continuation starts the goal again and carries the recovery instruction for its first model request. A goal that was already paused, or was replaced during compaction, is left alone.
 
 ### Nudge the first recovery request toward action
 

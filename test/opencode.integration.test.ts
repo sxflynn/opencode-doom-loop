@@ -260,6 +260,7 @@ test("unattended recovery: repeated loops after tool progress and without interv
   t.after(() => simulator.close())
   const app = await launchOpenCode(t, {
     providerURL: simulator.baseURL,
+    automaticCompaction: false,
     providerPackage: ollamaPackage,
     model: qwen,
     plugin: { autoResume: true, compactBeforeResume: true },
@@ -335,45 +336,56 @@ for (const providerPackage of ["@opencode/ai/providers/openai-compatible", "aisd
   })
 }
 
-test("restores the same active OpenCode goal after forced compaction", { timeout: 40_000 }, async (t) => {
-  const simulator = await startSimulator({ modelID: qwen.id, compaction: "success", holdAfterLoop: true, holdRecovery: true })
-  t.after(() => simulator.close())
-  const app = await launchOpenCode(t, {
-    providerURL: simulator.baseURL,
-    providerPackage: ollamaPackage,
-    model: qwen,
-    plugin: { autoResume: true, compactBeforeResume: true },
-  })
-  const session = await app.createSession()
-  const objective = "Verify the deterministic recovery checkpoint."
-  await session.goalCommand(objective)
-  const before = await session.goal()
-  assert.equal(before?.status, "active")
-  assert.equal(before.objective, objective)
-  await waitFor("the goal's first provider stream to be interrupted", t.signal, async () =>
-    simulator.requests()[0]?.response.interruptReason === "client aborted" || undefined)
-  try {
-    await waitFor("compaction and the original goal to resume", t.signal, async () =>
-      simulator.requests().length >= 3 && (await session.goal())?.status === "active" || undefined)
-  } catch (error) {
-    const current = await session.goal()
-    assert.equal(current?.status, "active", `The original goal must resume. OpenCode reported: ${current?.reason}`)
-    throw error
-  }
-  const after = await session.goal()
-  assert.equal(after?.id, before.id)
-  assert.equal(after?.objective, objective)
-  assert.equal(after?.status, "active")
-  const messages = await session.messages()
-  assert.ok(messages.some(({ type, status }) => type === "compaction" && status === "completed"))
-  const continuation = JSON.stringify(simulator.requests()[2].body)
-  assert.ok(continuation.includes(objective), "The resumed request still carries the original goal")
-  assert.ok(continuation.includes(JSON.stringify(compacted).slice(1, -1)), "The resumed request reads the checkpoint")
-  app.markPassed()
-  assert.ok(continuation.includes(recoveryMessage), "An active goal gets the same first-step nudge")
-  assert.deepEqual(simulator.requests().map(({ body }) => (body as { reasoning_effort?: string }).reasoning_effort),
-    [undefined, undefined, "low"])
-})
+for (const compact of [true, false]) {
+  test(`restores the same active OpenCode goal ${compact ? "after forced compaction" : "below the compaction gate"}`,
+    { timeout: 40_000 }, async (t) => {
+      const simulator = await startSimulator({
+        modelID: qwen.id, compaction: compact ? "success" : undefined, seedUsage: compact ? undefined : 8192,
+        recover: true, holdAfterLoop: true, holdRecovery: true,
+      })
+      t.after(() => simulator.close())
+      const app = await launchOpenCode(t, {
+        providerURL: simulator.baseURL,
+        providerPackage: ollamaPackage,
+        model: qwen,
+        plugin: { autoResume: true, compactBeforeResume: true },
+      })
+      const session = await app.createSession()
+      const objective = "Verify the deterministic recovery checkpoint."
+      if (!compact) {
+        await session.prompt("Establish low context usage before setting the goal.")
+        await waitFor("the seed prompt to finish", t.signal, async () =>
+          (await session.info()).outcome === "succeeded" || undefined)
+      }
+      await session.goalCommand(objective)
+      const before = await session.goal()
+      assert.equal(before?.status, "active")
+      assert.equal(before.objective, objective)
+      await waitFor("the goal's first provider stream to be interrupted", t.signal, async () =>
+        simulator.requests()[compact ? 0 : 1]?.response.interruptReason === "client aborted" || undefined)
+      try {
+        await waitFor("compaction and the original goal to resume", t.signal, async () =>
+          simulator.requests().length >= 3 && (await session.goal())?.status === "active" || undefined)
+      } catch (error) {
+        const current = await session.goal()
+        assert.equal(current?.status, "active", `The original goal must resume. OpenCode reported: ${current?.reason}`)
+        throw error
+      }
+      const after = await session.goal()
+      assert.equal(after?.id, before.id)
+      assert.equal(after?.objective, objective)
+      assert.equal(after?.status, "active")
+      const messages = await session.messages()
+      assert.equal(messages.some(({ type, status }) => type === "compaction" && status === "completed"), compact)
+      const continuation = JSON.stringify(simulator.requests()[2].body)
+      assert.ok(continuation.includes(objective), "The resumed request still carries the original goal")
+      if (compact) assert.ok(continuation.includes(JSON.stringify(compacted).slice(1, -1)), "The resumed request reads the checkpoint")
+      app.markPassed()
+      assert.ok(continuation.includes(recoveryMessage), "An active goal gets the same first-step nudge")
+      assert.deepEqual(simulator.requests().map(({ body }) => (body as { reasoning_effort?: string }).reasoning_effort),
+        [undefined, undefined, "low"])
+    })
+}
 
 test("leaves an OpenCode goal paused after a manual stop", { timeout: 40_000 }, async (t) => {
   const simulator = await startSimulator({
@@ -398,3 +410,32 @@ test("leaves an OpenCode goal paused after a manual stop", { timeout: 40_000 }, 
   assert.ok(!(await session.messages()).some(({ type }) => type === "compaction"))
   app.markPassed()
 })
+
+for (const { tokens, compact } of [{ tokens: 8192, compact: false }, { tokens: 18000, compact: true }]) {
+  test(`forced compaction gate at ${tokens} of 32768 context tokens`, { timeout: 40_000 }, async (t) => {
+    const simulator = await startSimulator({
+      seedUsage: tokens, recover: true, holdAfterLoop: true,
+      compaction: compact ? "success" : undefined,
+    })
+    t.after(() => simulator.close())
+    const app = await launchOpenCode(t, {
+      providerURL: simulator.baseURL,
+      automaticCompaction: false,
+      plugin: { autoResume: true, compactBeforeResume: true },
+    })
+    const session = await app.createSession()
+    await session.prompt("Establish context usage for the next turn.")
+    await waitFor("the seed request to finish", t.signal, async () =>
+      (await session.info()).outcome === "succeeded" || undefined)
+    await session.prompt(prompt)
+    await waitFor("the resumed answer", t.signal, async () =>
+      (await session.messages()).some(({ content, time }) =>
+        time?.completed && content?.some(({ text }) => text === recovered)) || undefined)
+    const messages = await session.messages()
+    const checkpoints = messages.filter(({ type, status }) => type === "compaction" && status === "completed")
+    assert.equal(checkpoints.length, compact ? 1 : 0)
+    assert.deepEqual(simulator.requests().map(({ response }) => response.interruptReason ?? "completed"),
+      compact ? ["completed", "client aborted", "completed", "completed"] : ["completed", "client aborted", "completed"])
+    app.markPassed()
+  })
+}
