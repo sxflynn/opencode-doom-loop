@@ -118,6 +118,8 @@ export async function startSimulator({
     requests: () => mock.getRequests()
       .filter(({ method, path }) => method === "POST" && path === "/v1/chat/completions")
       .sort((a, b) => a.timestamp - b.timestamp),
+    waitForHeld: () => mock.waitForHeld(),
+    release: (id: string) => mock.releaseStream(id, { all: true }),
     close: () => mock.stop(),
   }
 }

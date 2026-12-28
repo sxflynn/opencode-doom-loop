@@ -18,6 +18,7 @@ type TestOptions = {
   model?: { providerID: string; id: string }
   plugin?: Record<string, unknown>
   packageTarget?: string
+  hideQueueAdmission?: boolean
 }
 
 export type Message = {
@@ -43,7 +44,7 @@ export async function waitFor<T>(description: string, signal: AbortSignal, check
   throw new Error(`Timed out waiting for ${description}`)
 }
 
-export async function launchOpenCode(t: TestContext, { providerURL, providerPackage = "@opencode/ai/providers/openai-compatible", plugin, packageTarget, model = defaultModel, automaticCompaction }: TestOptions) {
+export async function launchOpenCode(t: TestContext, { providerURL, providerPackage = "@opencode/ai/providers/openai-compatible", plugin, packageTarget, model = defaultModel, automaticCompaction, hideQueueAdmission }: TestOptions) {
   const root = await mkdtemp(join(tmpdir(), "doom-loop-check-"))
   const project = join(root, "project")
   const log = join(root, "server.log")
@@ -71,7 +72,32 @@ export async function launchOpenCode(t: TestContext, { providerURL, providerPack
   const executable = process.env.OPENCODE_TEST_BIN || "opencode"
   const pluginPath = packageTarget ?? resolve(process.env.OPENCODE_TEST_PLUGIN || checkout)
   const remote = packageTarget !== undefined && !packageTarget.startsWith("/")
-  const plugins = plugin === undefined ? [] : [{ package: pluginPath, options: plugin }]
+  const wrapper = join(root, "test-plugin")
+  if (hideQueueAdmission) {
+    // Simulate an inbox item persisted before this plugin began observing events.
+    await mkdir(wrapper)
+    await writeFile(join(wrapper, "package.json"), JSON.stringify({ name: "queue-recovery-test", type: "module", exports: "./index.mjs" }))
+    await writeFile(join(wrapper, "index.mjs"), `
+      import plugin from ${JSON.stringify(join(pluginPath, "doom-loop-text/index.ts"))}
+      export default {
+        ...plugin,
+        setup(ctx) {
+          return plugin.setup({
+            ...ctx,
+            event: {
+              async *subscribe(options) {
+                for await (const event of ctx.event.subscribe(options)) {
+                  if (event.type === "session.inbox.enqueued" && event.data.item.delivery === "queue") continue
+                  yield event
+                }
+              },
+            },
+          })
+        },
+      }
+    `)
+  }
+  const plugins = plugin === undefined ? [] : [{ package: hideQueueAdmission ? wrapper : pluginPath, options: plugin }]
   await mkdir(project)
   await writeFile(join(project, "opencode.json"), JSON.stringify({
     model: `${model.providerID}/${model.id}`,

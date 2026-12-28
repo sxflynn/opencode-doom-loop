@@ -180,9 +180,10 @@ export default Plugin.define({
           delivery: "steer",
           resume,
         }, { signal }))
-      if (compact && monitor.hasQueued(sessionID)) {
+      if (compact && (goalBefore?.status !== "active" || monitor.hasQueued(sessionID))) {
         // Manual compaction wakes the inbox. Park the recovery steer first so
-        // OpenCode can run it before draining queued user input.
+        // OpenCode can run it before draining queued user input, including
+        // messages admitted before this plugin instance started.
         await resumeStep(false)
         await compactForRecovery(sessionID, recoveryID)
         return
@@ -291,7 +292,6 @@ export default Plugin.define({
             }
             break
           case "session.execution.interrupted":
-            nudges.delete(data.sessionID)
             if (compaction?.started) compaction.finish(false)
             break
           case "session.revert.committed":

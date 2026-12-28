@@ -173,7 +173,7 @@ for (const scenario of scenarios) {
 
 for (const compaction of ["success", "failure"] as const) {
   test(
-    compaction === "success" ? "continues only after the session is compacted" : "leaves the session stopped if compaction fails",
+    compaction === "success" ? "continues only after the session is compacted" : "resumes from the original context if compaction fails",
     { timeout: 40_000 },
     async (t) => {
       const simulator = await startSimulator({ compaction, holdAfterLoop: true })
@@ -199,17 +199,18 @@ for (const compaction of ["success", "failure"] as const) {
           ) && (await session.info()).outcome === "succeeded") return true
         })
       } else {
-        await delay(quietPeriodMs, undefined, { signal: t.signal })
+        await waitFor("recovery after failed compaction", t.signal, async () =>
+          simulator.requests().length === 3 || undefined)
       }
 
       const journal = simulator.requests()
-      assert.equal(journal.length, succeeded ? 3 : 2)
+      assert.equal(journal.length, 3)
       assert.equal(journal[0].response.interruptReason, "client aborted")
       assert.equal(journal[1].response.status, succeeded ? 200 : 400)
       assert.ok(JSON.stringify(journal[1].body).includes(prompt), "The summarizer saw the original task")
       assert.ok(!JSON.stringify(journal[1].body).includes(customNote), "The continuation note was held until after compaction")
       const notes = (await session.messages()).filter(({ type }) => type === "synthetic")
-      assert.deepEqual(notes.map(({ text }) => text), succeeded ? [customNote] : [])
+      assert.deepEqual(notes.map(({ text }) => text), [customNote])
       if (succeeded) {
         assert.ok(JSON.stringify(journal[2].body).includes(JSON.stringify(compacted).slice(1, -1)), "The retry reads the completed checkpoint")
         assert.ok(JSON.stringify(journal[2].body).includes(customNote), "The retry reads the recovery note")
@@ -219,11 +220,14 @@ for (const compaction of ["success", "failure"] as const) {
   )
 }
 
-for (const compactBeforeResume of [false, true]) {
-  test(`recovery finishes before queued input (compaction enabled: ${compactBeforeResume})`,
+for (const compact of [false, true]) {
+  test(`recovery finishes before previously queued input (compaction: ${compact})`,
     { timeout: 40_000 }, async (t) => {
       const simulator = await startSimulator({
-        compaction: "success",
+        compaction: compact ? "success" : undefined,
+        seedUsage: compact ? 18_000 : 8_192,
+        recover: true,
+        holdRecovery: true,
         holdAfterLoop: true,
         deltas: splitIntoDeltas(fixtureText(getReasoningFixture("unattended-fresh-prompt")), 256),
         latencyMs: 20,
@@ -231,20 +235,33 @@ for (const compactBeforeResume of [false, true]) {
       t.after(() => simulator.close())
       const app = await launchOpenCode(t, {
         providerURL: simulator.baseURL,
-        plugin: { autoResume: true, compactBeforeResume },
+        plugin: { autoResume: true, compactBeforeResume: true },
+        automaticCompaction: false,
+        hideQueueAdmission: true,
       })
       const session = await app.createSession()
+      await session.prompt("Establish context usage before recovery.")
+      await waitFor("the seed request to finish", t.signal, async () =>
+        (await session.info()).outcome === "succeeded" || undefined)
       const original = await session.prompt(prompt)
       const queuedText = "Run this only after the interrupted task finishes."
       const queued = await session.prompt(queuedText, { delivery: "queue", resume: false })
       assert.ok((await session.inbox()).some(({ id }) => id === queued.id))
+      const held = await simulator.waitForHeld()
+      const during = simulator.requests()
+      const recoveryRequest = during.at(-1)
+      assert.ok(JSON.stringify(recoveryRequest?.body).includes(recoveryMessage))
+      assert.ok(!JSON.stringify(recoveryRequest?.body).includes(queuedText))
+      assert.ok((await session.inbox()).some(({ id }) => id === queued.id))
+      assert.ok(!(await session.messages()).some(({ id }) => id === queued.id))
+      simulator.release(held.id)
       await waitFor("the queued prompt to be delivered", t.signal, async () =>
         simulator.requests().some(({ body }) => JSON.stringify(body).includes(queuedText)) || undefined)
 
       const requests = simulator.requests()
       const recoveryIndex = requests.findIndex(({ body }) => JSON.stringify(body).includes(recoveryMessage))
       const queuedIndex = requests.findIndex(({ body }) => JSON.stringify(body).includes(queuedText))
-      assert.equal(recoveryIndex, compactBeforeResume ? 2 : 1)
+      assert.equal(recoveryIndex, compact ? 3 : 2)
       assert.ok(queuedIndex > recoveryIndex)
       assert.ok((await session.messages()).some(({ id }) => id === `msg_doom_loop_recovery_${original.id}`))
       app.markPassed()
