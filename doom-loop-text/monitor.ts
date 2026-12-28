@@ -1,4 +1,10 @@
-import { createProseFilter, createRecurringSentenceDetector, createSentencePairDetector, scanDelta, type DetectorOptions } from "./detector.ts"
+import {
+  createProseFilter,
+  createRecurringSentenceDetector,
+  createSentencePairDetector,
+  scanDelta,
+  type DetectorOptions,
+} from "./detector.ts"
 import { createRecovery, type RecoveryPrompt } from "./recovery.ts"
 
 const maxMessages = 500
@@ -22,9 +28,9 @@ type Stream = {
   sessionID: string
   messageKey: string
   tail: string
-  prose?: ReturnType<typeof createProseFilter>
-  scanSentences?: ReturnType<typeof createSentencePairDetector>
-  scanLongRange?: ReturnType<typeof createRecurringSentenceDetector>
+  prose: ReturnType<typeof createProseFilter> | undefined
+  scanSentences: ReturnType<typeof createSentencePairDetector> | undefined
+  scanLongRange: ReturnType<typeof createRecurringSentenceDetector> | undefined
 }
 
 export function createLoopMonitor(options: DetectorOptions) {
@@ -77,7 +83,9 @@ export function createLoopMonitor(options: DetectorOptions) {
 
       const streamKey = JSON.stringify([sessionID, messageID, channel, ordinal])
       const stream = streams.get(streamKey) ?? {
-        sessionID, messageKey, tail: "",
+        sessionID,
+        messageKey,
+        tail: "",
         prose: channel === "reasoning" ? createProseFilter() : undefined,
         scanSentences: channel === "reasoning" ? createSentencePairDetector(options) : undefined,
         scanLongRange: channel === "reasoning" ? createRecurringSentenceDetector() : undefined,
@@ -86,8 +94,11 @@ export function createLoopMonitor(options: DetectorOptions) {
       const prose = stream.prose?.(text) ?? text
       const match: Loop["match"] | undefined = length
         ? { kind: "periodic", length }
-        : stream.scanSentences?.(prose) ? { kind: "sentence-pair" }
-          : stream.scanLongRange?.(prose) ? { kind: "recurring-sentences" } : undefined
+        : stream.scanSentences?.(prose)
+          ? { kind: "sentence-pair" }
+          : stream.scanLongRange?.(prose)
+            ? { kind: "recurring-sentences" }
+            : undefined
       streams.delete(streamKey)
       if (!match) {
         stream.tail = tail
@@ -109,6 +120,7 @@ export function createLoopMonitor(options: DetectorOptions) {
       if (prompt && recovery.reserve(sessionID, prompt, allowRepeatedRecovery)) {
         return { promptID: prompt.promptID, attempt: prompt.attempts }
       }
+      return undefined
     },
   }
 }

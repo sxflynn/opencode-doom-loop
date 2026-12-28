@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "entry": [
+    "doom-loop-text/*.test.ts",
+    "test/*.test.ts",
+    "test/simulator.ts",
+    "test/competitors.ts",
+    "test/recurring-sentences.ts"
+  ],
+  "health": {
+    "maxCyclomatic": 20,
+    "maxCognitive": 15,
+    "maxUnitSize": 60
+  },
+  "failOnParseError": true,
+  "baselines": {
+    "health": ".fallow-health-baseline.json"
+  }
+}

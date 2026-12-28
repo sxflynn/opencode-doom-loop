@@ -5,7 +5,12 @@ import { createLoopMonitor } from "./monitor.ts"
 
 test("an old assistant stream cannot recover a newer user prompt", () => {
   const monitor = createLoopMonitor(readOptions({}))
-  const delta = { sessionID: "session", messageID: "assistant", channel: "reasoning" as const, ordinal: 0 }
+  const delta = {
+    sessionID: "session",
+    messageID: "assistant",
+    channel: "reasoning" as const,
+    ordinal: 0,
+  }
   const sentence = "I'm ending my response. "
 
   monitor.enqueue(delta.sessionID, "first")
@@ -33,16 +38,29 @@ test("repeated telemetry arguments inside fenced reasoning do not interrupt", ()
   ].join("\n")
   for (const size of [1, 7, 32, reasoning.length]) {
     const monitor = createLoopMonitor(readOptions({}))
-    const delta = { sessionID: "session", messageID: "assistant", channel: "reasoning" as const, ordinal: 0 }
+    const delta = {
+      sessionID: "session",
+      messageID: "assistant",
+      channel: "reasoning" as const,
+      ordinal: 0,
+    }
     for (let offset = 0; offset < reasoning.length; offset += size) {
-      assert.equal(monitor.observe({ ...delta, text: reasoning.slice(offset, offset + size) }), undefined)
+      assert.equal(
+        monitor.observe({ ...delta, text: reasoning.slice(offset, offset + size) }),
+        undefined,
+      )
     }
   }
 })
 
 test("prose loops after a split fence still interrupt", () => {
   const monitor = createLoopMonitor(readOptions({}))
-  const delta = { sessionID: "session", messageID: "assistant", channel: "reasoning" as const, ordinal: 0 }
+  const delta = {
+    sessionID: "session",
+    messageID: "assistant",
+    channel: "reasoning" as const,
+    ordinal: 0,
+  }
   for (const text of ["~~", "~python\nvalue = 1\n", "~~~", "\n"]) {
     assert.equal(monitor.observe({ ...delta, text }), undefined)
   }
@@ -51,13 +69,18 @@ test("prose loops after a split fence still interrupt", () => {
     "The next useful action is to check the exact command.",
   ]
   const separators = ["First revision.", "Second revision.", "Third revision.", "Fourth revision."]
-  const text = separators.map(separator => [...pair, separator].join("\n")).join("\n")
+  const text = separators.map((separator) => [...pair, separator].join("\n")).join("\n")
   assert.equal(monitor.observe({ ...delta, text })?.match.kind, "sentence-pair")
 })
 
 test("consecutive copies of a fenced code block still interrupt", () => {
   const monitor = createLoopMonitor(readOptions({}))
-  const delta = { sessionID: "session", messageID: "assistant", channel: "reasoning" as const, ordinal: 0 }
+  const delta = {
+    sessionID: "session",
+    messageID: "assistant",
+    channel: "reasoning" as const,
+    ordinal: 0,
+  }
   const block = "```python\nprint('this whole code block repeats')\n```\n"
   assert.equal(monitor.observe({ ...delta, text: block.repeat(4) })?.match.kind, "periodic")
 })

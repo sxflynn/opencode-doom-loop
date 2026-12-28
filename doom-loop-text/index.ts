@@ -12,7 +12,11 @@ const goalRPC = Rpc.define({
   id: "opencode.goal",
   methods: {
     get: {
-      input: { type: "object", properties: { sessionID: { type: "string" } }, required: ["sessionID"] },
+      input: {
+        type: "object",
+        properties: { sessionID: { type: "string" } },
+        required: ["sessionID"],
+      },
       output: {},
     },
   },
@@ -20,9 +24,20 @@ const goalRPC = Rpc.define({
 })
 
 function goalState(value: unknown) {
-  if (!value || typeof value !== "object" || !("id" in value) || typeof value.id !== "string" ||
-      !("status" in value) || typeof value.status !== "string") return
-  return { id: value.id, status: value.status, reason: "reason" in value ? value.reason : undefined }
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("id" in value) ||
+    typeof value.id !== "string" ||
+    !("status" in value) ||
+    typeof value.status !== "string"
+  )
+    return
+  return {
+    id: value.id,
+    status: value.status,
+    reason: "reason" in value ? value.reason : undefined,
+  }
 }
 
 type PendingCompaction = {
@@ -39,12 +54,15 @@ export default Plugin.define({
     const controller = new AbortController()
     const { signal } = controller
     const compactions = new Map<string, PendingCompaction>()
-    const usage = new Map<string, {
-      stepID: string
-      providerID: string
-      modelID: string
-      measured?: number
-    }>()
+    const usage = new Map<
+      string,
+      {
+        stepID: string
+        providerID: string
+        modelID: string
+        measured: number | undefined
+      }
+    >()
     const goals = ctx.rpc(goalRPC)
     // A committed revert can remove pending input without individual inbox cancellation events.
     const reverted = new Map<string, object>()
@@ -56,35 +74,55 @@ export default Plugin.define({
         const before = monitor.currentPrompt(event.sessionID)
         try {
           const messages = await ctx.session.context({ sessionID: event.sessionID }, { signal })
-          const latest = messages.findLast((message) => message.type === "user" ||
-            (options.compactBeforeResume && message.type === "synthetic" &&
-              message.metadata?.source === "goal" && typeof message.metadata.goalID === "string"))
+          const latest = messages.findLast(
+            (message) =>
+              message.type === "user" ||
+              (options.compactBeforeResume &&
+                message.type === "synthetic" &&
+                message.metadata?.source === "goal" &&
+                typeof message.metadata.goalID === "string"),
+          )
           // A delivered prompt in the active context is authoritative. Do not overwrite
           // a newer delivery or another revert that arrived during the lookup.
-          if (latest && reverted.get(event.sessionID) === revision &&
-              monitor.currentPrompt(event.sessionID) === before) {
+          if (
+            latest &&
+            reverted.get(event.sessionID) === revision &&
+            monitor.currentPrompt(event.sessionID) === before
+          ) {
             monitor.reconcileDelivered(event.sessionID, latest.id)
             reverted.delete(event.sessionID)
           }
         } catch (error) {
-          if (!signal.aborted) console.warn(`[${id}] could not reconcile prompt after revert in ${event.sessionID}`, error)
+          if (!signal.aborted)
+            console.warn(
+              `[${id}] could not reconcile prompt after revert in ${event.sessionID}`,
+              error,
+            )
         }
       }
       const nudge = nudges.get(event.sessionID)
       if (!nudge) return
       const latest = event.messages.findLast((message) => message.role === "user")
       const metadata = latest?.metadata
-      if (metadata?.source !== nudge.source ||
-          (nudge.source === "goal" ? metadata.goalID : metadata.recoveryID) !== nudge.key) return
+      if (
+        metadata?.source !== nudge.source ||
+        (nudge.source === "goal" ? metadata.goalID : metadata.recoveryID) !== nudge.key
+      )
+        return
 
       nudges.delete(event.sessionID)
-      if (nudge.source === "goal") event.system.push({ type: "text", text: options.message ?? recoveryMessage })
+      if (nudge.source === "goal")
+        event.system.push({ type: "text", text: options.message ?? recoveryMessage })
       if (event.model.providerID === "ollama" && /^qwen4(?=[-:/]|$)/i.test(event.model.id)) {
         event.options.reasoningEffort = "low"
       }
     })
 
-    async function dispatchRecovery(sessionID: string, nudge: { source: typeof id | "goal"; key: string }, dispatch: () => Promise<unknown>) {
+    async function dispatchRecovery(
+      sessionID: string,
+      nudge: { source: typeof id | "goal"; key: string },
+      dispatch: () => Promise<unknown>,
+    ) {
       nudges.set(sessionID, nudge)
       try {
         await dispatch()
@@ -109,7 +147,9 @@ export default Plugin.define({
       if (last?.measured === undefined) return true
       try {
         const { data: models } = await ctx.model.list({}, { signal })
-        const model = models.find((entry) => entry.providerID === last.providerID && entry.id === last.modelID)
+        const model = models.find(
+          (entry) => entry.providerID === last.providerID && entry.id === last.modelID,
+        )
         const context = model?.limit?.context
         const input = model?.limit?.input
         const limit = context && input ? Math.min(context, input) : context || input
@@ -128,7 +168,7 @@ export default Plugin.define({
       try {
         const admitted = await ctx.session.compact({ sessionID, id: inputID }, { signal })
         // OpenCode can merge this request into an already pending compaction.
-        return admitted.id === inputID && await promise
+        return admitted.id === inputID && (await promise)
       } finally {
         compactions.delete(sessionID)
       }
@@ -136,24 +176,32 @@ export default Plugin.define({
 
     async function interruptLoop(loop: Loop) {
       const { sessionID, channel, match } = loop
-      const goalBefore = options.autoResume && options.compactBeforeResume
-        ? await readGoal(sessionID)
-        : undefined
+      const goalBefore =
+        options.autoResume && options.compactBeforeResume ? await readGoal(sessionID) : undefined
       if (signal.aborted) return
       const { interrupted } = await ctx.session.interrupt({ sessionID, resume: false }, { signal })
       if (!interrupted || signal.aborted) return
 
       if (match.kind === "periodic") {
         const { length } = match
-        console.warn(`[${id}] stopped ${sessionID} after repeated ${channel} (${length} characters x ${options.repeats})`)
+        console.warn(
+          `[${id}] stopped ${sessionID} after repeated ${channel} (${length} characters x ${options.repeats})`,
+        )
       } else if (match.kind === "sentence-pair") {
-        console.warn(`[${id}] stopped ${sessionID} after a pair of reasoning sentences recurred ${options.repeats} times`)
+        console.warn(
+          `[${id}] stopped ${sessionID} after a pair of reasoning sentences recurred ${options.repeats} times`,
+        )
       } else {
-        console.warn(`[${id}] stopped ${sessionID} after multiple reasoning sentences recurred across the stream`)
+        console.warn(
+          `[${id}] stopped ${sessionID} after multiple reasoning sentences recurred across the stream`,
+        )
       }
       if (!options.autoResume) {
         if (options.message !== undefined) {
-          await ctx.session.synthetic({ sessionID, text: options.message, resume: false }, { signal })
+          await ctx.session.synthetic(
+            { sessionID, text: options.message, resume: false },
+            { signal },
+          )
         }
         return
       }
@@ -163,7 +211,9 @@ export default Plugin.define({
       if (signal.aborted) return
       const recovery = monitor.reserveRecovery(loop, options.compactBeforeResume)
       if (!recovery) {
-        console.warn(`[${id}] left ${sessionID} stopped (no eligible recovery: ${monitor.recoveryBlockReason(loop, options.compactBeforeResume) ?? "unknown"})`)
+        console.warn(
+          `[${id}] left ${sessionID} stopped (no eligible recovery: ${monitor.recoveryBlockReason(loop, options.compactBeforeResume) ?? "unknown"})`,
+        )
         return
       }
 
@@ -171,15 +221,20 @@ export default Plugin.define({
       const recoveryID = attempt === 1 ? promptID : `${promptID}_${attempt}`
       const compact = await shouldCompact(sessionID)
       if (signal.aborted || !monitor.canResume(loop)) return
-      const resumeStep = (resume: boolean) => dispatchRecovery(sessionID, { source: id, key: recoveryID }, () =>
-        ctx.session.synthetic({
-          sessionID,
-          id: `msg_doom_loop_recovery_${recoveryID}`,
-          text: options.message ?? recoveryMessage,
-          metadata: { source: id, promptID, recoveryID },
-          delivery: "steer",
-          resume,
-        }, { signal }))
+      const resumeStep = (resume: boolean) =>
+        dispatchRecovery(sessionID, { source: id, key: recoveryID }, () =>
+          ctx.session.synthetic(
+            {
+              sessionID,
+              id: `msg_doom_loop_recovery_${recoveryID}`,
+              text: options.message ?? recoveryMessage,
+              metadata: { source: id, promptID, recoveryID },
+              delivery: "steer",
+              resume,
+            },
+            { signal },
+          ),
+        )
       if (compact && (goalBefore?.status !== "active" || monitor.hasQueued(sessionID))) {
         // Manual compaction wakes the inbox. Park the recovery steer first so
         // OpenCode can run it before draining queued user input, including
@@ -189,8 +244,11 @@ export default Plugin.define({
         return
       }
       if (compact) {
-        if (!await compactForRecovery(sessionID, recoveryID)) {
-          if (!signal.aborted) console.warn(`[${id}] skipped automatic continuation in ${sessionID} (compaction did not complete)`)
+        if (!(await compactForRecovery(sessionID, recoveryID))) {
+          if (!signal.aborted)
+            console.warn(
+              `[${id}] skipped automatic continuation in ${sessionID} (compaction did not complete)`,
+            )
           return
         }
         if (!monitor.canResume(loop)) return
@@ -206,7 +264,8 @@ export default Plugin.define({
         if (current.status === "paused" && current.reason === "Stopped by the user") {
           // The native resume command preserves the goal ID and starts its own continuation.
           await dispatchRecovery(sessionID, { source: "goal", key: current.id }, () =>
-            ctx.session.command({ sessionID, name: "goal", text: "resume" }, { signal }))
+            ctx.session.command({ sessionID, name: "goal", text: "resume" }, { signal }),
+          )
           console.warn(`[${id}] resumed the active goal for ${sessionID}`)
           return
         }
@@ -246,8 +305,13 @@ export default Plugin.define({
             const { providerID, id: modelID } = data.model
             usage.delete(data.sessionID)
             usage.set(data.sessionID, {
-              stepID: data.assistantMessageID, providerID, modelID,
-              measured: last?.providerID === providerID && last.modelID === modelID ? last.measured : undefined,
+              stepID: data.assistantMessageID,
+              providerID,
+              modelID,
+              measured:
+                last?.providerID === providerID && last.modelID === modelID
+                  ? last.measured
+                  : undefined,
             })
             if (usage.size > 500) usage.delete(usage.keys().next().value!)
             break
@@ -262,10 +326,15 @@ export default Plugin.define({
             break
           }
           case "session.inbox.enqueued":
-            if (data.item.type === "user" && data.item.delivery === "steer") nudges.delete(data.sessionID)
-            if (data.item.type === "user" ||
-                (options.compactBeforeResume && data.item.type === "synthetic" &&
-                 data.item.payload.metadata?.source === "goal" && typeof data.item.payload.metadata.goalID === "string")) {
+            if (data.item.type === "user" && data.item.delivery === "steer")
+              nudges.delete(data.sessionID)
+            if (
+              data.item.type === "user" ||
+              (options.compactBeforeResume &&
+                data.item.type === "synthetic" &&
+                data.item.payload.metadata?.source === "goal" &&
+                typeof data.item.payload.metadata.goalID === "string")
+            ) {
               monitor.enqueue(data.sessionID, data.inboxID, data.item.delivery)
             }
             break
@@ -280,14 +349,19 @@ export default Plugin.define({
             if (compaction?.inputID === data.inboxID) compaction.finish(false)
             break
           case "session.compaction.started":
-            if (compaction && data.reason === "manual") compaction.started = compaction.inputID === data.inputID
+            if (compaction && data.reason === "manual")
+              compaction.started = compaction.inputID === data.inputID
             break
           case "session.compaction.ended":
             usage.delete(data.sessionID)
             if (data.reason === "manual" && compaction?.started) compaction.finish(true)
             break
           case "session.compaction.failed":
-            if (compaction && data.reason === "manual" && (compaction.started || compaction.inputID === data.inputID)) {
+            if (
+              compaction &&
+              data.reason === "manual" &&
+              (compaction.started || compaction.inputID === data.inputID)
+            ) {
               compaction.finish(false)
             }
             break
@@ -321,7 +395,8 @@ export default Plugin.define({
             // Keep reading inbox activity and deltas while another session stops.
             if (loop) {
               void interruptLoop(loop).catch((error) => {
-                if (!signal.aborted) console.warn(`[${id}] could not handle repetition in ${loop.sessionID}`, error)
+                if (!signal.aborted)
+                  console.warn(`[${id}] could not handle repetition in ${loop.sessionID}`, error)
               })
             }
             break
@@ -338,9 +413,11 @@ export default Plugin.define({
       for (const compaction of compactions.values()) compaction.finish(false)
     }
 
-    void watch().catch((error) => {
-      if (!signal.aborted) console.warn(`[${id}] event watcher stopped`, error)
-    }).finally(stop)
+    void watch()
+      .catch((error) => {
+        if (!signal.aborted) console.warn(`[${id}] event watcher stopped`, error)
+      })
+      .finally(stop)
     return stop
   },
 })

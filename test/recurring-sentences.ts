@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs"
 import { fixtureText, reasoningFixtures } from "./reasoning-fixtures.ts"
-import { createRecurringSentenceDetector, createSentencePairDetector, readOptions, scanDelta } from "../doom-loop-text/detector.ts"
+import {
+  createRecurringSentenceDetector,
+  createSentencePairDetector,
+  readOptions,
+  scanDelta,
+} from "../doom-loop-text/detector.ts"
 
 function baseline(text: string) {
   const options = readOptions({})
@@ -12,10 +17,13 @@ function baseline(text: string) {
     if (match.length || scanSentences(delta)) return Math.min(start + 32, text.length)
     tail = match.tail
   }
+  return undefined
 }
 
 const cases = reasoningFixtures.map((fixture) => ({
-  id: fixture.id, expected: fixture.expected, text: fixtureText(fixture),
+  id: fixture.id,
+  expected: fixture.expected,
+  text: fixtureText(fixture),
 }))
 for (const path of process.argv.slice(2)) {
   cases.push({ id: "local capture", expected: "interrupt", text: readFileSync(path, "utf8") })

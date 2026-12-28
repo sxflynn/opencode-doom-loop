@@ -25,7 +25,14 @@ test("detects a loop before unrelated text in one large delta", () => {
 
 test("lets varied output and below-threshold repetition through", () => {
   assert.equal(scanDelta("", unit.repeat(3), options).length, 0)
-  assert.equal(scanDelta("", "First inspect the logs, then compare the output against the expected result.", options).length, 0)
+  assert.equal(
+    scanDelta(
+      "",
+      "First inspect the logs, then compare the output against the expected result.",
+      options,
+    ).length,
+    0,
+  )
 })
 
 test("allows the largest detectable units across a full retained window", () => {
@@ -35,7 +42,12 @@ test("allows the largest detectable units across a full retained window", () => 
 })
 
 test("rejects unsafe and unreachable settings", () => {
-  for (const custom of [{ repeats: 0 }, { minUnit: 60, window: 100 }, { maxUnit: 9000 }, { message: "  " }]) {
+  for (const custom of [
+    { repeats: 0 },
+    { minUnit: 60, window: 100 },
+    { maxUnit: 9000 },
+    { message: "  " },
+  ]) {
     assert.throws(() => readOptions(custom))
   }
 })

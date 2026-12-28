@@ -2,18 +2,15 @@
   "name": "doom-loop-text",
   "version": "1.1.0",
   "private": true,
-  "type": "module",
-  "exports": {
-    ".": "./doom-loop-text/index.ts"
-  },
   "files": [
     "doom-loop-text/index.ts",
     "doom-loop-text/detector.ts",
     "doom-loop-text/monitor.ts",
     "doom-loop-text/recovery.ts"
   ],
-  "dependencies": {
-    "@opencode/plugin": "2.6.6"
+  "type": "module",
+  "exports": {
+    ".": "./doom-loop-text/index.ts"
   },
   "scripts": {
     "test": "node --test doom-loop-text/*.test.ts test/reasoning-fixtures.test.ts",
@@ -21,9 +18,23 @@
     "test:competitors": "node test/competitors.ts",
     "simulate": "node test/simulator.ts",
     "experiment:recurring-sentences": "node test/recurring-sentences.ts",
-    "test:fixtures": "node --test test/reasoning-fixtures.test.ts"
+    "test:fixtures": "node --test test/reasoning-fixtures.test.ts",
+    "typecheck": "tsc --project tsconfig.json",
+    "lint": "oxlint --deny-warnings doom-loop-text test",
+    "format": "oxfmt doom-loop-text test package.json tsconfig.json .oxlintrc.json .oxfmtrc.json .fallowrc.json",
+    "format:check": "npm run format -- --check",
+    "analyze": "fallow --only-analyses dead-code,health --fail-on-findings --fail-on-stale-baseline",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run analyze && npm test"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.6.6"
   },
   "devDependencies": {
-    "@copilotkit/aimock": "1.62.0"
+    "@copilotkit/aimock": "1.62.0",
+    "@types/node": "24.19.5",
+    "fallow": "4.1.0",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "typescript": "7.1.2"
   }
 }

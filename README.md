@@ -151,3 +151,16 @@ npm run simulate -- --fixture repeated-deliberation --port 8765
 Point an OpenAI-compatible provider at `http://127.0.0.1:8765/v1` with model `loop`. Omit `--fixture` for the built-in scripted loop. Use `--channel content` to stream the loop as answer text, or `--channel reasoning` to use Ollama's reasoning field. Add `--recover` to return a normal answer after the first request, or `--compact` to serve a checkpoint between the loop and the recovered reply.
 
 This plugin adapts the example posted by `opencodejr[bot]` in bronger's OpenCode 2 feature request. That request follows Heinrich-XIAO's earlier report, and neriousy documented the `resume: false` option used to return control to the user. [OpenCode issue #65603](https://github.com/anomalyco/opencode/issues/65603) · [Original plugin example](https://github.com/anomalyco/opencode/issues/65603#issuecomment-7083789563) · [Earlier issue #12716](https://github.com/anomalyco/opencode/issues/12716) · [Maintainer follow-up](https://github.com/anomalyco/opencode/issues/65603#issuecomment-7478835671)
+
+## Development checks
+
+Run `npm ci` to install the pinned development tools. `npm run check` runs strict
+TypeScript checking, Oxlint, the Oxfmt check, Fallow, and the unit and replay tests.
+TypeScript checks the plugin and test sources without emitting JavaScript.
+`erasableSyntaxOnly` requires syntax compatible with Node's type stripping.
+
+- `npm run format` applies Oxfmt to the source and tool configs.
+- `npm run analyze` checks dead code and complexity. Existing complexity findings
+  are recorded in `.fallow-health-baseline.json`. The gate rejects new findings,
+  and entries should be removed or tightened when their functions improve.
+- `npm run test:integration` runs the separate OpenCode integration suite.

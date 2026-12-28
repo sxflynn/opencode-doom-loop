@@ -69,5 +69,8 @@ test("a reverted branch can rebind its delivered prompt without reviving stale r
   recovery.deliver("session", "newer")
   assert.equal(recovery.reserve("session", edited, true), false)
   assert.equal(recovery.reserve("session", recovery.current("session")), true)
-  assert.equal(recovery.blockedReason("session", recovery.current("session")), "recovery already used for this prompt")
+  assert.equal(
+    recovery.blockedReason("session", recovery.current("session")),
+    "recovery already used for this prompt",
+  )
 })

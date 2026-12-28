@@ -1,0 +1,238 @@
+{
+  "version": 4,
+  "health": {
+    "settings": {
+      "mode": "identity",
+      "production": false,
+      "type_aware": false,
+      "thresholds": {
+        "max_cyclomatic": 20,
+        "max_cognitive": 15,
+        "max_crap": 30.0,
+        "max_file_lines": 0,
+        "max_unit_size": 60,
+        "cyclomatic_policy": "standard",
+        "threshold_overrides": [],
+        "ignore": [],
+        "crap_coverage": "estimate",
+        "inline_threshold_overrides": true
+      }
+    },
+    "identity_finding_counts": {
+      "doom-loop-text/detector.ts\u0000<arrow>": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "doom-loop-text/detector.ts\u0000finish": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "doom-loop-text/detector.ts\u0000finishSentence": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "doom-loop-text/index.ts\u0000ctx.session.hook(\"context\")": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        }
+      },
+      "doom-loop-text/index.ts\u0000goalState": {
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "doom-loop-text/index.ts\u0000interruptLoop": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        }
+      },
+      "doom-loop-text/index.ts\u0000latest": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "doom-loop-text/index.ts\u0000shouldCompact": {
+        "crap_critical": {
+          "count": 1
+        }
+      },
+      "doom-loop-text/index.ts\u0000watch": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        }
+      },
+      "doom-loop-text/monitor.ts\u0000observe": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "test/competitors.ts\u0000cases": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "test/competitors.ts\u0000replay": {
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "test/opencode.integration.test.ts\u0000<arrow>": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "test/opencode.integration.test.ts\u0000test(\"restores the same active OpenCode goal $...\")": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "test/opencode.integration.test.ts\u0000verify": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        }
+      },
+      "test/recurring-sentences.ts\u0000results": {
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "test/simulator.ts\u0000serveFromCommandLine": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "test/simulator.ts\u0000startSimulator": {
+        "complexity_moderate": {
+          "count": 1
+        }
+      }
+    },
+    "anchors": {
+      "doom-loop-text/detector.ts\u0000<arrow>": {
+        "cyclomatic": 14,
+        "cognitive": 22,
+        "lines": 38
+      },
+      "doom-loop-text/detector.ts\u0000finish": {
+        "cyclomatic": 11,
+        "cognitive": 14,
+        "lines": 25
+      },
+      "doom-loop-text/detector.ts\u0000finishSentence": {
+        "cyclomatic": 12,
+        "cognitive": 12,
+        "lines": 21
+      },
+      "doom-loop-text/index.ts\u0000ctx.session.hook(\"context\")": {
+        "cyclomatic": 17,
+        "cognitive": 17,
+        "lines": 49
+      },
+      "doom-loop-text/index.ts\u0000goalState": {
+        "cyclomatic": 8,
+        "cognitive": 3,
+        "lines": 16
+      },
+      "doom-loop-text/index.ts\u0000interruptLoop": {
+        "cyclomatic": 36,
+        "cognitive": 41,
+        "lines": 101
+      },
+      "doom-loop-text/index.ts\u0000latest": {
+        "cyclomatic": 6,
+        "cognitive": 2,
+        "lines": 6
+      },
+      "doom-loop-text/index.ts\u0000shouldCompact": {
+        "cyclomatic": 13,
+        "cognitive": 7,
+        "lines": 17
+      },
+      "doom-loop-text/index.ts\u0000watch": {
+        "cyclomatic": 50,
+        "cognitive": 53,
+        "lines": 128
+      },
+      "doom-loop-text/monitor.ts\u0000observe": {
+        "cyclomatic": 17,
+        "cognitive": 18,
+        "lines": 45
+      },
+      "test/competitors.ts\u0000cases": {
+        "cyclomatic": 5,
+        "cognitive": 6,
+        "lines": 10
+      },
+      "test/competitors.ts\u0000replay": {
+        "cyclomatic": 9,
+        "cognitive": 12,
+        "lines": 70
+      },
+      "test/opencode.integration.test.ts\u0000<arrow>": {
+        "cyclomatic": 10,
+        "cognitive": 4,
+        "lines": 70
+      },
+      "test/opencode.integration.test.ts\u0000test(\"restores the same active OpenCode goal $...\")": {
+        "cyclomatic": 13,
+        "cognitive": 5,
+        "lines": 85
+      },
+      "test/opencode.integration.test.ts\u0000verify": {
+        "cyclomatic": 31,
+        "cognitive": 29,
+        "lines": 112
+      },
+      "test/recurring-sentences.ts\u0000results": {
+        "cyclomatic": 8,
+        "cognitive": 7,
+        "lines": 14
+      },
+      "test/simulator.ts\u0000serveFromCommandLine": {
+        "cyclomatic": 16,
+        "cognitive": 16,
+        "lines": 34
+      },
+      "test/simulator.ts\u0000startSimulator": {
+        "cyclomatic": 13,
+        "cognitive": 18,
+        "lines": 100
+      }
+    },
+    "runtime_coverage_findings": [],
+    "target_keys": [
+      "doom-loop-text/recovery.ts:high impact",
+      "doom-loop-text/index.ts:complexity",
+      "doom-loop-text/monitor.ts:hidden coupling",
+      "doom-loop-text/detector.ts:high impact",
+      "test/simulator.ts:hidden coupling",
+      "test/opencode.integration.test.ts:hidden coupling",
+      "test/opencode.ts:hidden coupling",
+      "test/competitors.ts:untested risk"
+    ]
+  }
+}

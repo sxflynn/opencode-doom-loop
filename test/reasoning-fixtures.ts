@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs"
 import { longDeliberation } from "./synthetic-reasoning.ts"
 
-export type ReasoningFixture = ({ file: string; generator?: never } | { file?: never; generator: "long-deliberation" }) & {
+export type ReasoningFixture = (
+  | { file: string; generator?: never }
+  | { file?: never; generator: "long-deliberation" }
+) & {
   id: string
   description: string
   sample: string
@@ -18,7 +21,10 @@ export const reasoningFixtures: readonly ReasoningFixture[] = JSON.parse(
 
 export function getReasoningFixture(id: string): ReasoningFixture {
   const fixture = reasoningFixtures.find((entry) => entry.id === id)
-  if (!fixture) throw new Error(`Unknown fixture "${id}". Available: ${reasoningFixtures.map((entry) => entry.id).join(", ")}`)
+  if (!fixture)
+    throw new Error(
+      `Unknown fixture "${id}". Available: ${reasoningFixtures.map((entry) => entry.id).join(", ")}`,
+    )
   return fixture
 }
 
@@ -32,7 +38,7 @@ export function fixtureText(fixture: ReasoningFixture): string {
   let state = 1977
   const prefix = Array.from({ length: fixture.leadInCharacters }, () => {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0
-    return alphabet[Math.floor(state * alphabet.length / 2 ** 32)]
+    return alphabet[Math.floor((state * alphabet.length) / 2 ** 32)]
   }).join("")
   return prefix + "\n\n" + captured
 }

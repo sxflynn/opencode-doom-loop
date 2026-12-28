@@ -1,7 +1,12 @@
 import { LLMock, type FixtureOpts } from "@copilotkit/aimock"
 import { once } from "node:events"
 import { parseArgs } from "node:util"
-import { fixtureText, getReasoningFixture, reasoningFixtures, splitIntoDeltas } from "./reasoning-fixtures.ts"
+import {
+  fixtureText,
+  getReasoningFixture,
+  reasoningFixtures,
+  splitIntoDeltas,
+} from "./reasoning-fixtures.ts"
 
 export const finished = "SIMULATOR_FINISHED"
 export const recovered = "SIMULATOR_RECOVERED"
@@ -19,17 +24,17 @@ const repetitions = 20
 
 type Channel = "reasoning_content" | "reasoning" | "content"
 type SimulatorOptions = {
-  channel?: Channel
+  channel?: Channel | undefined
   modelID?: string
-  recover?: boolean
-  compaction?: "success" | "failure"
+  recover?: boolean | undefined
+  compaction?: "success" | "failure" | undefined
   afterCompaction?: "loop-after-tool"
   holdAfterLoop?: boolean
   holdRecovery?: boolean
-  seedUsage?: number
+  seedUsage?: number | undefined
   port?: number
-  deltas?: readonly string[]
-  latencyMs?: number
+  deltas?: readonly string[] | undefined
+  latencyMs?: number | undefined
 }
 
 export function frame(delta: Record<string, string>, finishReason: "stop" | null = null) {
@@ -78,33 +83,50 @@ export async function startSimulator({
   if (compaction || recover) {
     const firstLoop = seedUsage === undefined ? 0 : 1
     if (seedUsage !== undefined) {
-      mock.on({ ...match, sequenceIndex: 0 }, {
-        content: finished,
-        usage: { prompt_tokens: seedUsage, completion_tokens: 1, total_tokens: seedUsage + 1 },
-      })
+      mock.on(
+        { ...match, sequenceIndex: 0 },
+        {
+          content: finished,
+          usage: { prompt_tokens: seedUsage, completion_tokens: 1, total_tokens: seedUsage + 1 },
+        },
+      )
     }
     mock.on({ ...match, sequenceIndex: firstLoop }, loop, timing)
     if (compaction === "success") {
       mock.on({ ...match, sequenceIndex: firstLoop + 1 }, { content: compacted })
     } else if (compaction === "failure") {
-      mock.on({ ...match, sequenceIndex: 1 }, {
-        status: 400,
-        error: { message: "Simulator rejected the compaction request", type: "invalid_request_error" },
-      })
+      mock.on(
+        { ...match, sequenceIndex: 1 },
+        {
+          status: 400,
+          error: {
+            message: "Simulator rejected the compaction request",
+            type: "invalid_request_error",
+          },
+        },
+      )
     }
     if (afterCompaction === "loop-after-tool") {
-      mock.on({ ...match, sequenceIndex: 2 }, {
-        toolCalls: [{ name: "read", arguments: JSON.stringify({ path: "opencode.json" }) }],
-        usage: { prompt_tokens: 18_000, completion_tokens: 1, total_tokens: 18_001 },
-      })
+      mock.on(
+        { ...match, sequenceIndex: 2 },
+        {
+          toolCalls: [{ name: "read", arguments: JSON.stringify({ path: "opencode.json" }) }],
+          usage: { prompt_tokens: 18_000, completion_tokens: 1, total_tokens: 18_001 },
+        },
+      )
       mock.on({ ...match, sequenceIndex: 3 }, loop, timing)
       mock.on({ ...match, sequenceIndex: 4 }, { content: compacted })
       mock.on({ ...match, sequenceIndex: 5 }, loop, timing)
       mock.on({ ...match, sequenceIndex: 6 }, { content: compacted })
     }
     if (holdRecovery) {
-      mock.on(match, { raw: { wire: "openai-chat", events: [frame({ content: recovered }), frame({}, "stop")] } },
-        { hold: { afterFrames: 1 } })
+      mock.on(
+        match,
+        {
+          raw: { wire: "openai-chat", events: [frame({ content: recovered }), frame({}, "stop")] },
+        },
+        { hold: { afterFrames: 1 } },
+      )
     } else {
       mock.on(match, { content: recovered })
     }
@@ -115,9 +137,11 @@ export async function startSimulator({
 
   return {
     baseURL: `${mock.url}/v1`,
-    requests: () => mock.getRequests()
-      .filter(({ method, path }) => method === "POST" && path === "/v1/chat/completions")
-      .sort((a, b) => a.timestamp - b.timestamp),
+    requests: () =>
+      mock
+        .getRequests()
+        .filter(({ method, path }) => method === "POST" && path === "/v1/chat/completions")
+        .toSorted((a, b) => a.timestamp - b.timestamp),
     waitForHeld: () => mock.waitForHeld(),
     release: (id: string) => mock.releaseStream(id, { all: true }),
     close: () => mock.stop(),
@@ -127,7 +151,7 @@ export async function startSimulator({
 async function serveFromCommandLine(values: {
   channel: string
   port: string
-  recover?: boolean
+  recover?: boolean | undefined
   compact?: boolean
   fixture?: string
 }) {
@@ -136,11 +160,21 @@ async function serveFromCommandLine(values: {
     throw new Error("--channel must be reasoning_content, reasoning, or content")
   }
   const port = Number(values.port)
-  if (!/^\d+$/.test(values.port) || port > 65535) throw new Error("--port must be between 0 and 65535")
+  if (!/^\d+$/.test(values.port) || port > 65535)
+    throw new Error("--port must be between 0 and 65535")
   const fixture = values.fixture ? getReasoningFixture(values.fixture) : undefined
-  const deltas = fixture ? splitIntoDeltas(fixtureText(fixture), fixture.generator ? 256 : fixture.leadInCharacters ? 128 : 24) : undefined
+  const deltas = fixture
+    ? splitIntoDeltas(
+        fixtureText(fixture),
+        fixture.generator ? 256 : fixture.leadInCharacters ? 128 : 24,
+      )
+    : undefined
   const simulator = await startSimulator({
-    channel, port, recover: values.recover, compaction: values.compact ? "success" : undefined, deltas,
+    channel,
+    port,
+    recover: values.recover,
+    compaction: values.compact ? "success" : undefined,
+    deltas,
     latencyMs: fixture?.generator ? 8 : fixture?.leadInCharacters ? 12 : undefined,
   })
   console.log(`Simulator listening at ${simulator.baseURL} (model: loop)`)
@@ -161,9 +195,13 @@ if (import.meta.main) {
     },
   })
   if (values["list-fixtures"]) {
-    console.table(reasoningFixtures.map(({ id, expected, source, leadInCharacters }) => ({
-      fixture: id, expected, source: source ?? (leadInCharacters ? "Qwen + synthetic lead-in" : "Qwen"),
-    })))
+    console.table(
+      reasoningFixtures.map(({ id, expected, source, leadInCharacters }) => ({
+        fixture: id,
+        expected,
+        source: source ?? (leadInCharacters ? "Qwen + synthetic lead-in" : "Qwen"),
+      })),
+    )
   } else {
     await serveFromCommandLine(values)
   }

@@ -20,12 +20,17 @@ export function createRecovery() {
     return state?.task === task && !hasPendingSteer(state)
   }
 
-  function blockedReason(sessionID: string, task: RecoveryPrompt | undefined, allowRepeatedRecovery = false) {
+  function blockedReason(
+    sessionID: string,
+    task: RecoveryPrompt | undefined,
+    allowRepeatedRecovery = false,
+  ) {
     const state = sessions.get(sessionID)
     if (!task) return "no tracked delivered prompt"
     if (state?.task !== task) return "tracked prompt was replaced or cleared"
     if (hasPendingSteer(state)) return "newer user or goal input is pending"
     if (!allowRepeatedRecovery && task.attempts > 0) return "recovery already used for this prompt"
+    return undefined
   }
 
   return {
@@ -55,7 +60,7 @@ export function createRecovery() {
       if (state.pending.size >= maxPendingPrompts) {
         // Fail closed until a tracked new prompt is delivered.
         state.pending.clear()
-        state.task = undefined
+        delete state.task
       }
       if (state.task?.promptID !== promptID) state.pending.set(promptID, delivery)
     },

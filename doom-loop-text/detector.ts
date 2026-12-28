@@ -28,7 +28,8 @@ export function readOptions(options: Readonly<Record<string, unknown>>) {
   const autoResume = options.autoResume ?? false
   if (typeof autoResume !== "boolean") throw new Error("[autoResume] expected a boolean")
   const compactBeforeResume = options.compactBeforeResume ?? false
-  if (typeof compactBeforeResume !== "boolean") throw new Error("[compactBeforeResume] expected a boolean")
+  if (typeof compactBeforeResume !== "boolean")
+    throw new Error("[compactBeforeResume] expected a boolean")
   return { window, minUnit, maxUnit, repeats, message, autoResume, compactBeforeResume }
 }
 
@@ -45,7 +46,10 @@ export function scanDelta(previous: string, delta: string, options: DetectorOpti
   const firstEnd = Math.max(previous.length + 1, options.minUnit * options.repeats)
   // Check every new endpoint so detection is independent of stream chunk boundaries.
   for (let end = firstEnd; end <= text.length; end++) {
-    const limit = Math.min(options.maxUnit, Math.floor(Math.min(end, options.window) / options.repeats))
+    const limit = Math.min(
+      options.maxUnit,
+      Math.floor(Math.min(end, options.window) / options.repeats),
+    )
     for (let length = options.minUnit; length <= limit; length++) {
       if (text[end - 1] !== text[end - 1 - length]) continue
       if (hasCopies(text, end, length, options.repeats)) return { length, tail: "" }
@@ -58,8 +62,12 @@ export function scanDelta(previous: string, delta: string, options: DetectorOpti
 type Sentence = { text: string; start: number }
 
 function looksLikeProse(text: string, options: DetectorOptions) {
-  return text.length >= options.minUnit && text.length <= options.maxUnit &&
-    /^\p{L}/u.test(text) && (text.match(/\p{L}+/gu)?.length ?? 0) >= 3
+  return (
+    text.length >= options.minUnit &&
+    text.length <= options.maxUnit &&
+    /^\p{L}/u.test(text) &&
+    (text.match(/\p{L}+/gu)?.length ?? 0) >= 3
+  )
 }
 
 export function createSentencePairDetector(options: DetectorOptions) {
@@ -69,7 +77,10 @@ export function createSentencePairDetector(options: DetectorOptions) {
   let previous: Sentence | undefined
 
   function append(text: string) {
-    sentence.text = (sentence.text + text).replace(/\s+/g, " ").trimStart().slice(0, options.maxUnit + 2)
+    sentence.text = (sentence.text + text)
+      .replace(/\s+/g, " ")
+      .trimStart()
+      .slice(0, options.maxUnit + 2)
   }
 
   function finishSentence(end: number) {
@@ -83,7 +94,7 @@ export function createSentencePairDetector(options: DetectorOptions) {
 
     const earliest = end - options.window
     for (const [pair, starts] of pairs) {
-      while (starts.length && starts[0] < earliest) starts.shift()
+      while ((starts[0] ?? Infinity) < earliest) starts.shift()
       if (!starts.length) pairs.delete(pair)
     }
 
@@ -138,8 +149,11 @@ export function createProseFilter() {
         prose += text
       } else {
         prefix += text
-        if (!fence && !/^ {0,3}(?:`{0,2}|~{0,2})$/u.test(prefix) &&
-            !/^ {0,3}(?:`{3}|~{3})/u.test(prefix)) {
+        if (
+          !fence &&
+          !/^ {0,3}(?:`{0,2}|~{0,2})$/u.test(prefix) &&
+          !/^ {0,3}(?:`{3}|~{3})/u.test(prefix)
+        ) {
           prose += prefix
           prefix = ""
           proseLine = true
@@ -159,7 +173,14 @@ export function createRecurringSentenceDetector() {
   let fragment = ""
 
   function finish(end: number) {
-    const sentence = fragment.length > longWindow ? "" : fragment.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").trim().replace(/\s+/g, " ")
+    const sentence =
+      fragment.length > longWindow
+        ? ""
+        : fragment
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}\s]/gu, " ")
+            .trim()
+            .replace(/\s+/g, " ")
     fragment = ""
     if (sentence.split(" ").length < 4) return false
 
@@ -168,7 +189,7 @@ export function createRecurringSentenceDetector() {
     occurrences.set(sentence, offsets)
     let repeated = 0
     for (const [key, positions] of occurrences) {
-      while (positions.length && positions[0] <= end - longWindow) positions.shift()
+      while ((positions[0] ?? Infinity) <= end - longWindow) positions.shift()
       if (!positions.length) occurrences.delete(key)
       if (positions.length < 4) continue
       const blocks = new Set(positions.map((offset) => Math.floor(offset / blockSize)))
@@ -190,5 +211,6 @@ export function createRecurringSentenceDetector() {
       }
     }
     position += delta.length
+    return undefined
   }
 }

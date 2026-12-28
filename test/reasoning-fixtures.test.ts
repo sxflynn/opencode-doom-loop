@@ -17,7 +17,11 @@ for (const fixture of reasoningFixtures) {
       for (const delta of splitIntoDeltas(text, width)) {
         consumed += delta.length
         const result = monitor.observe({
-          sessionID: "fixture", messageID: fixture.id, channel: "reasoning", ordinal: 0, text: delta,
+          sessionID: "fixture",
+          messageID: fixture.id,
+          channel: "reasoning",
+          ordinal: 0,
+          text: delta,
         })
         if (result) return { width, outcome: "interrupt", consumed, detector: result.match.kind }
       }
@@ -25,9 +29,20 @@ for (const fixture of reasoningFixtures) {
     })
 
     t.diagnostic(fixture.description)
-    t.diagnostic(`${fixture.source === "synthetic" ? "Scripted" : "Captured"} text: ${JSON.stringify(fixture.sample)}`)
-    t.diagnostic(outcomes.map(({ width, outcome, consumed, detector }) =>
-      `${width} chars/chunk: ${outcome} by ${consumed.toLocaleString("en-US")} chars${detector ? ` (${detector})` : ""}`).join(" | "))
-    assert.deepEqual(outcomes.map(({ outcome }) => outcome), chunkWidths.map(() => fixture.expected))
+    t.diagnostic(
+      `${fixture.source === "synthetic" ? "Scripted" : "Captured"} text: ${JSON.stringify(fixture.sample)}`,
+    )
+    t.diagnostic(
+      outcomes
+        .map(
+          ({ width, outcome, consumed, detector }) =>
+            `${width} chars/chunk: ${outcome} by ${consumed.toLocaleString("en-US")} chars${detector ? ` (${detector})` : ""}`,
+        )
+        .join(" | "),
+    )
+    assert.deepEqual(
+      outcomes.map(({ outcome }) => outcome),
+      chunkWidths.map(() => fixture.expected),
+    )
   })
 }
