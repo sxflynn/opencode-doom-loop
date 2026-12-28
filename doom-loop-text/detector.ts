@@ -107,6 +107,49 @@ export function createSentencePairDetector(options: DetectorOptions) {
   }
 }
 
+// Keep prose streaming immediately once a line can no longer open a fence.
+export function createProseFilter() {
+  let fence: string | undefined
+  let prefix = ""
+  let proseLine = false
+
+  return (delta: string) => {
+    let prose = ""
+    for (const part of delta.matchAll(/[^\n]+|\n/gu)) {
+      const text = part[0]
+      if (text === "\n") {
+        if (fence) {
+          const closing = /^ {0,3}(`{3,}|~{3,})[ \t\r]*$/u.exec(prefix)?.[1]
+          if (closing?.startsWith(fence)) fence = undefined
+        } else if (!proseLine) {
+          const opening = /^ {0,3}(`{3,}|~{3,})/u.exec(prefix)?.[1]
+          if (opening) {
+            fence = opening
+            // Break adjacency so a pair cannot span a code block.
+            prose += "```"
+          } else {
+            prose += prefix
+          }
+        }
+        prefix = ""
+        proseLine = false
+        prose += "\n"
+      } else if (proseLine) {
+        prose += text
+      } else {
+        prefix += text
+        if (!fence && !/^ {0,3}(?:`{0,2}|~{0,2})$/u.test(prefix) &&
+            !/^ {0,3}(?:`{3}|~{3})/u.test(prefix)) {
+          prose += prefix
+          prefix = ""
+          proseLine = true
+        }
+      }
+    }
+    return prose
+  }
+}
+
 const blockSize = 8_000
 const longWindow = 3 * blockSize
 
