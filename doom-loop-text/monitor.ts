@@ -39,7 +39,9 @@ export function createLoopMonitor(options: DetectorOptions) {
 
   return {
     enqueue: recovery.enqueue,
+    hasQueued: recovery.hasQueued,
     deliver: recovery.deliver,
+    changeDelivery: recovery.changeDelivery,
     cancel: recovery.cancel,
     currentPrompt: recovery.current,
     reconcileDelivered: recovery.reconcileDelivered,

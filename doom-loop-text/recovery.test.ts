@@ -20,15 +20,19 @@ test("allows one recovery per delivered user prompt, independent of assistant me
   assert.equal(recovery.reserve("session", recovery.current("session")), true)
 })
 
-test("queued user input takes precedence, and cancelling it restores eligibility", () => {
+test("queued input waits during recovery, but steering takes precedence", () => {
   const recovery = createRecovery()
   recovery.enqueue("session", "user-1")
   recovery.deliver("session", "user-1")
   const task = recovery.current("session")
-  recovery.enqueue("session", "queued")
+  recovery.enqueue("session", "queued", "queue")
+  assert.equal(recovery.canResume("session", task!), true)
+  recovery.changeDelivery("session", "queued", "steer")
   assert.equal(recovery.reserve("session", task), false)
-  recovery.cancel("session", "queued")
+  recovery.changeDelivery("session", "queued", "queue")
   assert.equal(recovery.reserve("session", task), true)
+  recovery.deliver("session", "queued")
+  assert.equal(recovery.current("session")?.promptID, "queued")
 })
 
 test("sessions and deleted state are independent", () => {

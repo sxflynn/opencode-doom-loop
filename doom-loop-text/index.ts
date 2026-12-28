@@ -171,6 +171,22 @@ export default Plugin.define({
       const recoveryID = attempt === 1 ? promptID : `${promptID}_${attempt}`
       const compact = await shouldCompact(sessionID)
       if (signal.aborted || !monitor.canResume(loop)) return
+      const resumeStep = (resume: boolean) => dispatchRecovery(sessionID, { source: id, key: recoveryID }, () =>
+        ctx.session.synthetic({
+          sessionID,
+          id: `msg_doom_loop_recovery_${recoveryID}`,
+          text: options.message ?? recoveryMessage,
+          metadata: { source: id, promptID, recoveryID },
+          delivery: "steer",
+          resume,
+        }, { signal }))
+      if (compact && monitor.hasQueued(sessionID)) {
+        // Manual compaction wakes the inbox. Park the recovery steer first so
+        // OpenCode can run it before draining queued user input.
+        await resumeStep(false)
+        await compactForRecovery(sessionID, recoveryID)
+        return
+      }
       if (compact) {
         if (!await compactForRecovery(sessionID, recoveryID)) {
           if (!signal.aborted) console.warn(`[${id}] skipped automatic continuation in ${sessionID} (compaction did not complete)`)
@@ -196,14 +212,7 @@ export default Plugin.define({
         if (current.status !== "active") return
       }
 
-      await dispatchRecovery(sessionID, { source: id, key: recoveryID }, () => ctx.session.synthetic({
-        sessionID,
-        id: `msg_doom_loop_recovery_${recoveryID}`,
-        text: options.message ?? recoveryMessage,
-        metadata: { source: id, promptID, recoveryID },
-        delivery: "steer",
-        resume: true,
-      }, { signal }))
+      await resumeStep(true)
       console.warn(`[${id}] queued recovery ${attempt} for ${sessionID}`)
     }
 
@@ -215,6 +224,7 @@ export default Plugin.define({
           "session.text.delta",
           "session.reasoning.delta",
           "session.inbox.enqueued",
+          "session.inbox.delivery.changed",
           "session.inbox.delivered",
           "session.inbox.cancelled",
           "session.compaction.started",
@@ -251,12 +261,15 @@ export default Plugin.define({
             break
           }
           case "session.inbox.enqueued":
-            if (data.item.type === "user") nudges.delete(data.sessionID)
+            if (data.item.type === "user" && data.item.delivery === "steer") nudges.delete(data.sessionID)
             if (data.item.type === "user" ||
                 (options.compactBeforeResume && data.item.type === "synthetic" &&
                  data.item.payload.metadata?.source === "goal" && typeof data.item.payload.metadata.goalID === "string")) {
-              monitor.enqueue(data.sessionID, data.inboxID)
+              monitor.enqueue(data.sessionID, data.inboxID, data.item.delivery)
             }
+            break
+          case "session.inbox.delivery.changed":
+            monitor.changeDelivery(data.sessionID, data.inboxID, data.delivery)
             break
           case "session.inbox.delivered":
             monitor.deliver(data.sessionID, data.inboxID)

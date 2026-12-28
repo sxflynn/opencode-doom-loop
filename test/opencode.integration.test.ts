@@ -219,6 +219,38 @@ for (const compaction of ["success", "failure"] as const) {
   )
 }
 
+for (const compactBeforeResume of [false, true]) {
+  test(`recovery finishes before queued input (compaction enabled: ${compactBeforeResume})`,
+    { timeout: 40_000 }, async (t) => {
+      const simulator = await startSimulator({
+        compaction: "success",
+        holdAfterLoop: true,
+        deltas: splitIntoDeltas(fixtureText(getReasoningFixture("unattended-fresh-prompt")), 256),
+        latencyMs: 20,
+      })
+      t.after(() => simulator.close())
+      const app = await launchOpenCode(t, {
+        providerURL: simulator.baseURL,
+        plugin: { autoResume: true, compactBeforeResume },
+      })
+      const session = await app.createSession()
+      const original = await session.prompt(prompt)
+      const queuedText = "Run this only after the interrupted task finishes."
+      const queued = await session.prompt(queuedText, { delivery: "queue", resume: false })
+      assert.ok((await session.inbox()).some(({ id }) => id === queued.id))
+      await waitFor("the queued prompt to be delivered", t.signal, async () =>
+        simulator.requests().some(({ body }) => JSON.stringify(body).includes(queuedText)) || undefined)
+
+      const requests = simulator.requests()
+      const recoveryIndex = requests.findIndex(({ body }) => JSON.stringify(body).includes(recoveryMessage))
+      const queuedIndex = requests.findIndex(({ body }) => JSON.stringify(body).includes(queuedText))
+      assert.equal(recoveryIndex, compactBeforeResume ? 2 : 1)
+      assert.ok(queuedIndex > recoveryIndex)
+      assert.ok((await session.messages()).some(({ id }) => id === `msg_doom_loop_recovery_${original.id}`))
+      app.markPassed()
+    })
+}
+
 test("unattended recovery: a fresh prompt compacts and continues", { timeout: 40_000 }, async (t) => {
   const fixture = getReasoningFixture("unattended-fresh-prompt")
   const capture = process.env.UNATTENDED_REASONING_CAPTURE
